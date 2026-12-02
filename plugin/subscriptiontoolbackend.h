@@ -70,8 +70,9 @@ class SubscriptionToolBackend : public QObject
 
     // Weekly-window pace: usage projected to the reset by extrapolating the
     // burn rate over active hours only (see activeSecondsBetween). The rate is
-    // measured over the last two active hours once two usage ticks have been
-    // seen, and over the whole window until then. Only weekly windows are
+    // anchored to the weekly average (with a one-active-day floor early in the
+    // window) and blended with the trailing one-active-day rate so short coding
+    // bursts don't extrapolate across the entire week. Only weekly windows are
     // paced; paceLevel is PaceNone for any other window.
     Q_PROPERTY(double projectedPercent READ projectedPercent NOTIFY paceUpdated)
     Q_PROPERTY(int paceLevel READ paceLevel NOTIFY paceUpdated)
@@ -207,10 +208,13 @@ public:
     // Burn rate averaged over the whole window so far, anchored at now.
     static PaceEstimate weeklyAverageEstimate(double usedPercent, const QDateTime &windowStart,
                                               const QDateTime &windowEnd, const QDateTime &now);
-    // Burn rate over the recent ticks, anchored at the last tick; nullopt until
-    // two ticks spanning at least the minimum observation window are known.
+    // Burn rate over the trailing active day (16 active hours) up to now,
+    // anchored at now. Returns nullopt until either a full active day of
+    // history exists or a positive change has been observed over the minimum
+    // span (in which case the rate is a lower bound: delta / 16 active hours).
     static std::optional<PaceEstimate> recentEstimate(const QList<PaceSample> &ticks, const QDateTime &now);
-    // Blends recent burn rate with the weekly baseline based on recent span.
+    // Blends the weekly average with the trailing active-day rate (capped weight
+    // so short coding sessions don't override the week's overall pace).
     static PaceEstimate blendedEstimate(double usedPercent, const QDateTime &windowStart,
                                         const QDateTime &windowEnd, const QList<PaceSample> &ticks,
                                         const QDateTime &now);
