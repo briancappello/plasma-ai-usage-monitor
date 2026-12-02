@@ -1,5 +1,6 @@
 #include "aiusageplugin.h"
 #include "appinfo.h"
+#include "hubguard.h"
 #include "sharedsettings.h"
 #include "secretsmanager.h"
 #include "providerbackend.h"
@@ -47,6 +48,7 @@ void AiUsagePlugin::registerTypes(const char *uri)
         });
 
     // Register C++ types for use in QML
+    qmlRegisterType<HubGuard>(uri, 1, 0, "HubGuard");
     qmlRegisterType<SettingsMirror>(uri, 1, 0, "SettingsMirror");
     qmlRegisterType<SecretsManager>(uri, 1, 0, "SecretsManager");
     qmlRegisterType<OpenAIProvider>(uri, 1, 0, "OpenAIProvider");

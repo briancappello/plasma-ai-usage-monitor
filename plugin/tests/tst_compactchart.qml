@@ -16,17 +16,6 @@ Item {
     property int connectedCount: 0
     function i18n(text) { return text; }
 
-    QtObject {
-        id: plasmoid
-        property QtObject configuration: QtObject {
-            property string compactDisplayMode: "chart"
-            property int chartToolIndex: 0
-            property string chartQuotaWindow: "weekly"
-            property int warningThreshold: 80
-            property int criticalThreshold: 95
-        }
-    }
-
     // Claude-like: one weekly window plus a per-model weekly limit.
     QtObject {
         id: monitor
@@ -113,6 +102,14 @@ Item {
         }
         function named(name) { return descendant(compact, function(i) { return i.objectName === name; }); }
         function letterOf(bar) { return descendant(bar, function(i) { return i.objectName === "barLetter"; }); }
+
+        function init() {
+            Widget.Hub.settings.compactDisplayMode = "chart";
+            Widget.Hub.settings.chartToolIndex = 0;
+            Widget.Hub.settings.chartQuotaWindow = "weekly";
+            Widget.Hub.settings.warningThreshold = 80;
+            Widget.Hub.settings.criticalThreshold = 95;
+        }
 
         function test_stackedWeeklyAndScopedBars() {
             var quota = named("quotaBar");
@@ -215,10 +212,10 @@ Item {
             compare(compact.hasCritical, false);
 
             // The session option cannot resurrect a 5-hour view for Claude.
-            plasmoid.configuration.chartQuotaWindow = "session";
+            Widget.Hub.settings.chartQuotaWindow = "session";
             compare(quota.pct, 0.45);
             compare(countdown.formatCountdown(), "6d 2h");
-            plasmoid.configuration.chartQuotaWindow = "weekly";
+            Widget.Hub.settings.chartQuotaWindow = "weekly";
 
             // No per-model limit: a single bar fills the space.
             monitor.scopedLimits = [];
@@ -229,11 +226,11 @@ Item {
 
             // Switching tools: Codex shows weekly by default, 5-hour on request.
             for (var index of [1, 0, 1]) {
-                plasmoid.configuration.chartToolIndex = index;
+                Widget.Hub.settings.chartToolIndex = index;
                 compare(quota.pct, index === 1 ? 0.64 : 0.45);
                 compare(countdown.formatCountdown(), index === 1 ? "1d 0h" : "6d 2h");
             }
-            plasmoid.configuration.chartQuotaWindow = "session";
+            Widget.Hub.settings.chartQuotaWindow = "session";
             compare(quota.pct, 0.23);
             compare(countdown.formatCountdown(), "1h 00m");
             compare(quota.letter, "5");
@@ -245,10 +242,10 @@ Item {
             compare(quota.fillColor, Kirigami.Theme.neutralTextColor);
             compare(compact.hasWarning, true);
             secondMonitor.percentUsed = 23;
-            plasmoid.configuration.chartQuotaWindow = "weekly";
+            Widget.Hub.settings.chartQuotaWindow = "weekly";
 
             // Antigravity stacks Weekly ('W', paced) on top of 5-hour ('5', unpaced).
-            plasmoid.configuration.chartToolIndex = 2;
+            Widget.Hub.settings.chartToolIndex = 2;
             verify(scoped.visible);
             compare(quota.letter, "W");
             compare(scoped.letter, "5");
@@ -269,10 +266,10 @@ Item {
             compare(compact.hasCritical, true);
 
             // Session window option cannot hide Antigravity's Weekly + 5h stack.
-            plasmoid.configuration.chartQuotaWindow = "session";
+            Widget.Hub.settings.chartQuotaWindow = "session";
             compare(quota.letter, "W");
             compare(scoped.letter, "5");
-            plasmoid.configuration.chartQuotaWindow = "weekly";
+            Widget.Hub.settings.chartQuotaWindow = "weekly";
         }
     }
 }

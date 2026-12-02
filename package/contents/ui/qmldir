@@ -1,0 +1,11 @@
+singleton Hub 1.0 Hub.qml
+CompactRepresentation 1.0 CompactRepresentation.qml
+CostSummaryCard 1.0 CostSummaryCard.qml
+FullRepresentation 1.0 FullRepresentation.qml
+MultiSeriesChart 1.0 MultiSeriesChart.qml
+NotificationGate 1.0 NotificationGate.qml
+OllamaCard 1.0 OllamaCard.qml
+ProviderCard 1.0 ProviderCard.qml
+SubscriptionToolCard 1.0 SubscriptionToolCard.qml
+TrendSummary 1.0 TrendSummary.qml
+UsageChart 1.0 UsageChart.qml

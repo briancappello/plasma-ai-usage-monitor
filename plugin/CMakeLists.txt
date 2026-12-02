@@ -1,6 +1,7 @@
 set(aiusagemonitor_SRCS
     aiusageplugin.cpp
     appinfo.cpp
+    hubguard.cpp
     sharedsettings.cpp
     secretsmanager.cpp
     providerbackend.cpp
@@ -34,6 +35,7 @@ set(aiusagemonitor_SRCS
 set(aiusagemonitor_HDRS
     aiusageplugin.h
     appinfo.h
+    hubguard.h
     sharedsettings.h
     secretsmanager.h
     providerbackend.h

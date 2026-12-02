@@ -52,7 +52,7 @@ MouseArea {
             var p = providers[i];
             if (p && p.enabled && p.backend && p.backend.connected && p.backend.rateLimitRequests > 0) {
                 var usedPercent = ((p.backend.rateLimitRequests - p.backend.rateLimitRequestsRemaining) / p.backend.rateLimitRequests) * 100;
-                if (usedPercent >= plasmoid.configuration.warningThreshold) return true;
+                if (usedPercent >= Hub.settings.warningThreshold) return true;
             }
         }
         // Also check subscription tools
@@ -68,7 +68,7 @@ MouseArea {
             var p = providers[i];
             if (p && p.enabled && p.backend && p.backend.connected && p.backend.rateLimitRequests > 0) {
                 var usedPercent = ((p.backend.rateLimitRequests - p.backend.rateLimitRequestsRemaining) / p.backend.rateLimitRequests) * 100;
-                if (usedPercent >= plasmoid.configuration.criticalThreshold) return true;
+                if (usedPercent >= Hub.settings.criticalThreshold) return true;
             }
         }
         // Also check subscription tools
@@ -94,7 +94,7 @@ MouseArea {
         return false;
     }
 
-    readonly property string displayMode: plasmoid.configuration.compactDisplayMode
+    readonly property string displayMode: Hub.settings.compactDisplayMode
 
     // In chart mode the widget requests twice its height as width
     Layout.preferredWidth: displayMode === "chart" ? height * 3 : -1
@@ -183,7 +183,7 @@ MouseArea {
         // Index order matches allSubscriptionTools: 0=Claude Code, 1=OpenCode, 2=Codex CLI, 3=Copilot, 4=Antigravity
         readonly property var allTools: root.allSubscriptionTools ?? []
         readonly property int toolIdx: Math.min(
-            Math.max(0, plasmoid.configuration.chartToolIndex ?? 0),
+            Math.max(0, Hub.settings.chartToolIndex ?? 0),
             allTools.length - 1)
         readonly property var selectedTool: allTools.length > 0 ? allTools[toolIdx] : null
         readonly property var ccMonitor: selectedTool ? selectedTool.monitor : null
@@ -367,9 +367,9 @@ MouseArea {
             if (paceLevel >= 0)
                 return Utils.paceColor(paceLevel, Kirigami.Theme);
             var p = pct * 100;
-            if (p >= plasmoid.configuration.criticalThreshold)
+            if (p >= Hub.settings.criticalThreshold)
                 return Kirigami.Theme.negativeTextColor;
-            if (p >= plasmoid.configuration.warningThreshold)
+            if (p >= Hub.settings.warningThreshold)
                 return Kirigami.Theme.neutralTextColor;
             return Kirigami.Theme.positiveTextColor;
         }
@@ -495,7 +495,7 @@ MouseArea {
     function usesSecondaryQuota(monitor) {
         if (!monitor || !monitor.hasSecondaryLimit || monitor.secondaryUsageLimit <= 0)
             return false;
-        return plasmoid.configuration.chartQuotaWindow !== "session" || monitor.usageLimit <= 0;
+        return Hub.settings.chartQuotaWindow !== "session" || monitor.usageLimit <= 0;
     }
 
     // Pace level (-1 = not paced) of the panel's quota window: secondary or primary.
@@ -517,8 +517,8 @@ MouseArea {
             var sp = scoped[i].paceLevel ?? -1;
             var sLevel = sp >= 0
                 ? sp
-                : ((scoped[i].percent ?? 0) >= plasmoid.configuration.criticalThreshold ? 2
-                   : (scoped[i].percent ?? 0) >= plasmoid.configuration.warningThreshold ? 1 : 0);
+                : ((scoped[i].percent ?? 0) >= Hub.settings.criticalThreshold ? 2
+                   : (scoped[i].percent ?? 0) >= Hub.settings.warningThreshold ? 1 : 0);
             level = Math.max(level, sLevel);
         }
         return level;

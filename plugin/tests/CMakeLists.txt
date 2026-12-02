@@ -171,8 +171,21 @@ add_test(NAME version_consistency COMMAND ${CMAKE_SOURCE_DIR}/scripts/check_vers
 add_test(NAME no_hardcoded_versions COMMAND ${CMAKE_SOURCE_DIR}/scripts/check_no_hardcoded_versions.sh)
 add_test(NAME plasma_reload COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/test_reload_plasma.sh)
 add_test(NAME staged_settings COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_staged_settings.sh)
+add_test(NAME no_hub_in_config COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_no_hub_in_config.sh)
 add_test(NAME panel_defaults COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_panel_defaults.sh)
 add_test(NAME remove_user_plasmoid COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/test_remove_user_local_plasmoid.sh)
+
+# --- HubGuard unit test ---
+add_executable(test_hubguard
+    test_hubguard.cpp
+    ${CMAKE_SOURCE_DIR}/plugin/hubguard.cpp
+)
+target_compile_definitions(test_hubguard
+    PRIVATE SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
+)
+target_include_directories(test_hubguard PRIVATE ${CMAKE_SOURCE_DIR}/plugin)
+target_link_libraries(test_hubguard PRIVATE Qt6::Core Qt6::Test)
+add_test(NAME hubguard COMMAND test_hubguard)
 
 # --- SharedSettings + SettingsMirror unit test ---
 add_executable(test_sharedsettings
@@ -211,16 +224,25 @@ add_test(NAME browsercookieextractor COMMAND test_browsercookieextractor)
 
 find_program(QMLTESTRUNNER NAMES qmltestrunner6 qmltestrunner HINTS /usr/lib/qt6/bin /usr/lib64/qt6/bin)
 if(QMLTESTRUNNER)
-    add_test(NAME compact_chart COMMAND ${QMLTESTRUNNER} -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_compactchart.qml)
-    set_tests_properties(compact_chart PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/qml/com/github/loofi/aiusagemonitor/qmldir"
         CONTENT "module com.github.loofi.aiusagemonitor\nplugin aiusagemonitorplugin $<TARGET_FILE_DIR:aiusagemonitorplugin>\n")
+    set(QML_TEST_ENV
+        "QT_QPA_PLATFORM=offscreen"
+        "XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/test_xdg_config"
+        "XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/test_xdg_data"
+    )
+    add_test(NAME compact_chart COMMAND ${QMLTESTRUNNER} -import ${CMAKE_CURRENT_BINARY_DIR}/qml
+        -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_compactchart.qml)
+    set_tests_properties(compact_chart PROPERTIES ENVIRONMENT "${QML_TEST_ENV}")
+    add_test(NAME hub_singleton COMMAND ${QMLTESTRUNNER} -import ${CMAKE_CURRENT_BINARY_DIR}/qml
+        -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_hub.qml)
+    set_tests_properties(hub_singleton PROPERTIES ENVIRONMENT "${QML_TEST_ENV}")
     add_test(NAME config_general COMMAND ${QMLTESTRUNNER} -import ${CMAKE_CURRENT_BINARY_DIR}/qml
         -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_configgeneral.qml)
-    set_tests_properties(config_general PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
-    add_test(NAME notification_gate COMMAND ${QMLTESTRUNNER}
+    set_tests_properties(config_general PROPERTIES ENVIRONMENT "${QML_TEST_ENV}")
+    add_test(NAME notification_gate COMMAND ${QMLTESTRUNNER} -import ${CMAKE_CURRENT_BINARY_DIR}/qml
         -input ${CMAKE_CURRENT_SOURCE_DIR}/tst_notificationgate.qml)
-    set_tests_properties(notification_gate PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    set_tests_properties(notification_gate PROPERTIES ENVIRONMENT "${QML_TEST_ENV}")
 else()
     message(WARNING "qmltestrunner not found; compact_chart test will not run")
 endif()

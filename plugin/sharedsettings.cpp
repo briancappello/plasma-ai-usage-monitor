@@ -316,10 +316,12 @@ SharedSettingsQml::SharedSettingsQml(QObject *parent)
 
     connect(&core, &SharedSettings::settingChanged,
             this, [this](const QString &key, const QVariant &value) {
-        if (m_settings->value(key) == value) return;
-        m_syncing = true;
-        m_settings->insert(key, value);
-        m_syncing = false;
+        if (m_settings->value(key) != value) {
+            m_syncing = true;
+            m_settings->insert(key, value);
+            m_syncing = false;
+        }
+        Q_EMIT settingChanged(key, value);
     });
 
     connect(m_settings, &QQmlPropertyMap::valueChanged,

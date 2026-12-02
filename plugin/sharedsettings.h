@@ -79,6 +79,9 @@ public:
 
     QQmlPropertyMap *settings() { return m_settings; }
 
+Q_SIGNALS:
+    void settingChanged(const QString &key, const QVariant &value);
+
 private:
     QQmlPropertyMap *m_settings = nullptr;
     bool m_syncing = false;

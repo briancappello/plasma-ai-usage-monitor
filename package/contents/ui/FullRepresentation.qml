@@ -43,8 +43,8 @@ PlasmaExtras.Representation {
     readonly property bool detailHistoryReady: detailHistoryState() === "ready"
     readonly property bool compareHistoryReady: compareHistoryState() === "ready"
     readonly property bool onboardingVisible: !hasAnyProvider()
-        && !plasmoid.configuration.setupWizardCompleted
-        && !plasmoid.configuration.setupWizardDismissed
+        && !Hub.settings.setupWizardCompleted
+        && !Hub.settings.setupWizardDismissed
 
     header: PlasmaExtras.PlasmoidHeading {
         RowLayout {
@@ -161,7 +161,7 @@ PlasmaExtras.Representation {
                         activeFocusOnTab: true
                             text: i18n("Not now")
                             onClicked: {
-                                plasmoid.configuration.setupWizardDismissed = true;
+                                Hub.settings.setupWizardDismissed = true;
                             }
                         }
                     }
@@ -195,7 +195,7 @@ PlasmaExtras.Representation {
                             visible: fullRoot.onboardingStep === 3
                             text: i18n("Done")
                             onClicked: {
-                                plasmoid.configuration.setupWizardCompleted = true;
+                                Hub.settings.setupWizardCompleted = true;
                             }
                         }
                     }
@@ -549,10 +549,10 @@ PlasmaExtras.Representation {
                                 display: PlasmaComponents.AbstractButton.IconOnly
                                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
                                 Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                                visible: plasmoid.configuration.browserSyncEnabled || plasmoid.configuration.antigravityEnabled
+                                visible: Boolean(Hub.settings.browserSyncEnabled) || Boolean(Hub.settings.antigravityEnabled)
                                 onClicked: {
                                     root.performBrowserSync();
-                                    if (plasmoid.configuration.antigravityEnabled) {
+                                    if (Hub.settings.antigravityEnabled) {
                                         root.antigravity.refreshQuota();
                                     }
                                 }
@@ -998,7 +998,7 @@ PlasmaExtras.Representation {
             font.pointSize: Kirigami.Theme.smallFont.pointSize
             opacity: 0.6
             text: {
-                var interval = plasmoid.configuration.refreshInterval;
+                var interval = Hub.settings.refreshInterval;
                 if (interval >= 60) {
                     return i18n("Auto-refresh every %1 min", Math.floor(interval / 60));
                 }
@@ -1008,21 +1008,7 @@ PlasmaExtras.Representation {
     }
 
     function hasAnyProvider() {
-        return plasmoid.configuration.loofiEnabled
-            || plasmoid.configuration.openaiEnabled
-            || plasmoid.configuration.anthropicEnabled
-            || plasmoid.configuration.googleEnabled
-            || plasmoid.configuration.mistralEnabled
-            || plasmoid.configuration.deepseekEnabled
-            || plasmoid.configuration.groqEnabled
-            || plasmoid.configuration.xaiEnabled
-            || plasmoid.configuration.openrouterEnabled
-            || plasmoid.configuration.togetherEnabled
-            || plasmoid.configuration.cohereEnabled
-            || plasmoid.configuration.googleveoEnabled
-            || plasmoid.configuration.claudeCodeEnabled
-            || plasmoid.configuration.codexEnabled
-            || plasmoid.configuration.copilotEnabled;
+        return fullRoot.enabledProviderCount > 0 || (root.enabledToolCount ?? 0) > 0;
     }
 
     function hasCostData() {
@@ -1372,8 +1358,8 @@ PlasmaExtras.Representation {
 
     Component.onCompleted: {
         if (hasAnyProvider()) {
-            plasmoid.configuration.setupWizardCompleted = true;
-            plasmoid.configuration.setupWizardDismissed = false;
+            Hub.settings.setupWizardCompleted = true;
+            Hub.settings.setupWizardDismissed = false;
         }
         resetCompareMetric();
         refreshHistory();
