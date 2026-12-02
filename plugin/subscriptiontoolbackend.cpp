@@ -688,6 +688,15 @@ void SubscriptionToolBackend::setSyncEnabled(bool enabled)
     }
 }
 
+QString SubscriptionToolBackend::syncProfile() const { return m_syncProfile; }
+void SubscriptionToolBackend::setSyncProfile(const QString &profile)
+{
+    if (m_syncProfile != profile) {
+        m_syncProfile = profile;
+        Q_EMIT syncProfileChanged();
+    }
+}
+
 QString SubscriptionToolBackend::syncStatus() const { return m_syncStatus; }
 QDateTime SubscriptionToolBackend::lastSyncTime() const { return m_lastSyncTime; }
 bool SubscriptionToolBackend::isSyncing() const { return m_syncing; }

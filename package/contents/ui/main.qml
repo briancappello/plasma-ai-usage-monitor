@@ -41,36 +41,13 @@ PlasmoidItem {
     }
 
     // Forward shared backend state from Hub so views keep their `root.*` interface.
-    readonly property var openai: Hub.openai
-    readonly property var anthropic: Hub.anthropic
-    readonly property var google: Hub.google
-    readonly property var mistral: Hub.mistral
-    readonly property var deepseek: Hub.deepseek
-    readonly property var groq: Hub.groq
-    readonly property var xai: Hub.xai
-    readonly property var openrouter: Hub.openrouter
-    readonly property var together: Hub.together
-    readonly property var cohere: Hub.cohere
-    readonly property var googleveo: Hub.googleveo
-    readonly property var azure: Hub.azure
-    readonly property var loofi: Hub.loofi
-    readonly property var ollama: Hub.ollama
     readonly property var usageDb: Hub.usageDb
-
-    readonly property var claudeCode: Hub.claudeCode
-    readonly property var openCode: Hub.openCode
-    readonly property var codexCli: Hub.codexCli
-    readonly property var copilot: Hub.copilot
     readonly property var antigravity: Hub.antigravity
-    readonly property var cursor: Hub.cursor
-    readonly property var windsurf: Hub.windsurf
-
     readonly property var allProviders: Hub.allProviders
     readonly property var allSubscriptionTools: Hub.allSubscriptionTools
     readonly property int enabledToolCount: Hub.enabledToolCount
     readonly property int connectedCount: Hub.connectedCount
     readonly property double totalCost: Hub.totalCost
-    readonly property double totalMonthlyCost: Hub.totalMonthlyCost
     readonly property double totalMonthlyProjection: Hub.totalMonthlyProjection
 
     function formatCompactMetric(value) { return Hub.formatCompactMetric(value); }

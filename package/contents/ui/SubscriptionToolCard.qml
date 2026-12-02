@@ -694,7 +694,7 @@ ColumnLayout {
                         var status = toolCard.monitor?.syncStatus ?? "";
                         if (status === i18n("Synced"))
                             return Kirigami.Theme.positiveTextColor;
-                        if (status === i18n("Session expired") || status === i18n("Not logged in")
+                        if (status === i18n("Session expired") || status.indexOf(i18n("Not logged in")) === 0
                             || status === i18n("Browser unsupported")
                             || status === i18n("Sync failed") || status === i18n("Invalid response")
                             || status === i18n("No organization"))

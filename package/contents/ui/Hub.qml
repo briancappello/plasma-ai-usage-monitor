@@ -232,6 +232,7 @@ Item {
         enabled: hub.primary && Boolean(hub.settings.claudeCodeEnabled)
         usageLimit: hub.settings.claudeCodeCustomLimit
         syncEnabled: Boolean(hub.settings.browserSyncEnabled)
+        syncProfile: hub.settings.browserSyncProfile
 
         Component.onCompleted: {
             if (hub.primary) checkToolInstalled();
@@ -250,6 +251,7 @@ Item {
         enabled: hub.primary && Boolean(hub.settings.openCodeEnabled)
         usageLimit: hub.settings.openCodeCustomLimit
         syncEnabled: Boolean(hub.settings.browserSyncEnabled)
+        syncProfile: hub.settings.browserSyncProfile
 
         Component.onCompleted: {
             if (hub.primary) checkToolInstalled();
@@ -265,6 +267,7 @@ Item {
         id: codexCliMonitor
         enabled: hub.primary && Boolean(hub.settings.codexEnabled)
         syncEnabled: Boolean(hub.settings.browserSyncEnabled)
+        syncProfile: hub.settings.browserSyncProfile
 
         property Binding configuredLimit: Binding {
             target: codexCliMonitor
@@ -963,9 +966,7 @@ Item {
 
         if (hub.settings.openCodeEnabled && openCodeMonitor.installed) {
             var openCodeHeader = browserCookies.getCookieHeader("claude.ai");
-            if (openCodeHeader.length > 0) {
-                openCodeMonitor.syncFromBrowser(openCodeHeader, hub.settings.browserSyncBrowser);
-            }
+            openCodeMonitor.syncFromBrowser(openCodeHeader, hub.settings.browserSyncBrowser);
         }
 
         if (hub.settings.codexEnabled && codexCliMonitor.installed) {

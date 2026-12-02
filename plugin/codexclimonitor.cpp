@@ -188,8 +188,12 @@ void CodexCliMonitor::syncFromBrowser(const QString &cookieHeader, int browserTy
 
     if (cookieHeader.isEmpty()) {
         setSyncing(false);
-        setSyncStatus(i18n("Not logged in"));
-        const QString message = i18n("Not logged in — open chatgpt.com in Firefox first");
+        const QString prof = syncProfile().trimmed();
+        setSyncStatus(prof.isEmpty() ? i18n("Not logged in")
+                                     : i18n("Not logged in (%1)", prof));
+        const QString message = prof.isEmpty()
+            ? i18n("Not logged in — open chatgpt.com in Firefox first")
+            : i18n("Not logged in — Firefox profile '%1' has no chatgpt.com cookies", prof);
         Q_EMIT syncDiagnostic(toolName(), QStringLiteral("not_logged_in"), message);
         Q_EMIT syncCompleted(false, message);
         return;

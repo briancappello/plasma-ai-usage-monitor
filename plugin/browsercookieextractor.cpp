@@ -74,12 +74,9 @@ QString BrowserCookieExtractor::firefoxProfilePath() const
     QDir dir(mozDir);
     if (!dir.exists()) return QString();
 
-    // If user selected a specific profile, try it first.
+    // When a specific Firefox profile is selected, read ONLY that profile (never fall back).
     if (!m_selectedFirefoxProfile.trimmed().isEmpty()) {
-        const QString selectedPath = firefoxProfilePathByName(m_selectedFirefoxProfile.trimmed());
-        if (!selectedPath.isEmpty()) {
-            return selectedPath;
-        }
+        return firefoxProfilePathByName(m_selectedFirefoxProfile.trimmed());
     }
 
     // Read profiles.ini to find the default profile
@@ -160,7 +157,7 @@ QString BrowserCookieExtractor::firefoxProfilePathByName(const QString &profileN
         if (name != profileName) continue;
 
         const QString fullPath = isRelative ? (mozDir + QStringLiteral("/") + path) : path;
-        if (QFileInfo::exists(fullPath + QStringLiteral("/cookies.sqlite"))) {
+        if (QDir(fullPath).exists()) {
             return fullPath;
         }
     }
@@ -387,13 +384,23 @@ QString BrowserCookieExtractor::connectionMessage(const QString &service, const 
     if (normalizedCode == QStringLiteral("connected")) {
         return QStringLiteral("Connected");
     }
+    const QString selectedProfile = m_selectedFirefoxProfile.trimmed();
     if (normalizedCode == QStringLiteral("profile_missing")) {
+        if (!selectedProfile.isEmpty()) {
+            return QStringLiteral("Not logged in — Firefox profile '%1' was not found.").arg(selectedProfile);
+        }
         return QStringLiteral("No Firefox profile detected on this system.");
     }
     if (normalizedCode == QStringLiteral("cookie_db_missing")) {
+        if (!selectedProfile.isEmpty()) {
+            return QStringLiteral("Not logged in — Firefox profile '%1' has no cookies.sqlite.").arg(selectedProfile);
+        }
         return QStringLiteral("Firefox profile found, but cookies.sqlite is missing or unreadable.");
     }
     if (normalizedCode == QStringLiteral("cookies_not_found")) {
+        if (!selectedProfile.isEmpty()) {
+            return QStringLiteral("Not logged in — no cookies found in Firefox profile '%1'.").arg(selectedProfile);
+        }
         return QStringLiteral("No cookies found for this service.");
     }
     if (normalizedCode == QStringLiteral("session_missing_or_expired")) {

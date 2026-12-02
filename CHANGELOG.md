@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add **Google Antigravity (`agy` CLI)** subscription quota monitor (`AntigravityMonitor`) with stacked Gemini Weekly (`W`) and 5-hour (`5`) panel chart bars
+- Add session-wide **Shared Data Hub (`Hub.qml`, `HubGuard`)** and **Global Settings (`~/.config/plasma_ai_usage_monitorrc`, `SettingsMirror`)**:
+    - Centralize providers, subscription monitors, timers, SQLite snapshots, and notifications so external APIs and CLI syncs run once per interval across all panels
+    - Synchronize settings changes immediately across all widget copies via `~/.config/plasma_ai_usage_monitorrc` with a one-time migration from `plasma-org.kde.plasma.desktop-appletsrc`
+
+### Changed
+
+- Make Firefox profile selection in `BrowserCookieExtractor` strict: when a profile is explicitly selected, read only that profile and report `"Not logged in (<profile>)"` when its `cookies.sqlite` is absent rather than falling back to other profiles
+
 ### Removed
 
 - Remove the new-release update-check notification feature (`UpdateChecker`, update-notification config, and `updateAvailable` notification event)

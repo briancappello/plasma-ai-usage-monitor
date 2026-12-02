@@ -99,6 +99,7 @@ class SubscriptionToolBackend : public QObject
 
     // Browser sync
     Q_PROPERTY(bool syncEnabled READ isSyncEnabled WRITE setSyncEnabled NOTIFY syncEnabledChanged)
+    Q_PROPERTY(QString syncProfile READ syncProfile WRITE setSyncProfile NOTIFY syncProfileChanged)
     Q_PROPERTY(QString syncStatus READ syncStatus NOTIFY syncStatusChanged)
     Q_PROPERTY(QDateTime lastSyncTime READ lastSyncTime NOTIFY syncStatusChanged)
     Q_PROPERTY(bool syncing READ isSyncing NOTIFY syncStatusChanged)
@@ -238,6 +239,8 @@ public:
     // Browser sync
     bool isSyncEnabled() const;
     void setSyncEnabled(bool enabled);
+    QString syncProfile() const;
+    void setSyncProfile(const QString &profile);
     QString syncStatus() const;
     QDateTime lastSyncTime() const;
     bool isSyncing() const;
@@ -276,6 +279,7 @@ Q_SIGNALS:
     void paceUpdated(); // on usageUpdated and every minute, since pace drifts with time
     void usageLimitChanged();
     void syncEnabledChanged();
+    void syncProfileChanged();
     void syncStatusChanged();
     void syncCompleted(bool success, const QString &message);
     void syncDiagnostic(const QString &toolName, const QString &code, const QString &message);
@@ -369,6 +373,7 @@ private:
 
     // Sync state
     bool m_syncEnabled = false;
+    QString m_syncProfile;
     bool m_syncing = false;
     QString m_syncStatus;
     QDateTime m_lastSyncTime;

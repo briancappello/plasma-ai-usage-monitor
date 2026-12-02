@@ -114,6 +114,58 @@ private Q_SLOTS:
         QCOMPARE(database.permissions(), permissionsBefore);
     }
 
+    void strictSelectedProfileDoesNotFallback()
+    {
+        const QString firefoxDir = QDir::homePath() + QStringLiteral("/.mozilla/firefox");
+        const QString emptyProfileDir = firefoxDir + QStringLiteral("/test.empty-work");
+        QVERIFY(QDir().mkpath(emptyProfileDir));
+        QFile::remove(emptyProfileDir + QStringLiteral("/cookies.sqlite"));
+
+        QFile profilesIni(firefoxDir + QStringLiteral("/profiles.ini"));
+        QVERIFY(profilesIni.open(QIODevice::WriteOnly | QIODevice::Text));
+        profilesIni.write(
+            "[Profile0]\n"
+            "Name=default-release\n"
+            "IsRelative=1\n"
+            "Path=test.default-release\n"
+            "Default=1\n\n"
+            "[Profile1]\n"
+            "Name=empty-work\n"
+            "IsRelative=1\n"
+            "Path=test.empty-work\n");
+        profilesIni.close();
+
+        QSqlQuery query(m_writer);
+        QVERIFY(query.exec(QStringLiteral(
+            "INSERT INTO moz_cookies VALUES ('.claude.ai', 'sessionKey', 'valid-session', 0)")));
+
+        BrowserCookieExtractor extractor;
+
+        // 1. No profile selected -> automatic detection finds default-release and reads cookies.
+        QCOMPARE(extractor.selectedFirefoxProfile(), QString());
+        QCOMPARE(extractor.testConnection(QStringLiteral("claude")), QStringLiteral("connected"));
+        QCOMPARE(extractor.getCookieHeader(QStringLiteral("claude.ai")), QStringLiteral("sessionKey=valid-session"));
+
+        // 2. Selected-but-empty profile -> reads ONLY that profile (never falls back to default-release)
+        //    and reports "Not logged in" naming the selected profile.
+        extractor.setSelectedFirefoxProfile(QStringLiteral("empty-work"));
+        QCOMPARE(extractor.getCookieHeader(QStringLiteral("claude.ai")), QString());
+        const QString emptyCode = extractor.testConnection(QStringLiteral("claude"));
+        QCOMPARE(emptyCode, QStringLiteral("cookie_db_missing"));
+        const QString emptyMsg = extractor.connectionMessage(QStringLiteral("claude"), emptyCode);
+        QVERIFY(emptyMsg.contains(QStringLiteral("Not logged in")));
+        QVERIFY(emptyMsg.contains(QStringLiteral("empty-work")));
+
+        // 3. Nonexistent selected profile -> also fails strictly without fallback.
+        extractor.setSelectedFirefoxProfile(QStringLiteral("nonexistent-profile"));
+        QCOMPARE(extractor.getCookieHeader(QStringLiteral("claude.ai")), QString());
+        const QString missingCode = extractor.testConnection(QStringLiteral("claude"));
+        QCOMPARE(missingCode, QStringLiteral("profile_missing"));
+        const QString missingMsg = extractor.connectionMessage(QStringLiteral("claude"), missingCode);
+        QVERIFY(missingMsg.contains(QStringLiteral("Not logged in")));
+        QVERIFY(missingMsg.contains(QStringLiteral("nonexistent-profile")));
+    }
+
     void cleanupTestCase()
     {
         m_writer.close();

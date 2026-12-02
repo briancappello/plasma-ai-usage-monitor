@@ -102,7 +102,7 @@ Optionally sync real-time usage data by reading session cookies from your Firefo
 
 **Requirements:** Firefox with an active session on claude.ai and/or chatgpt.com. Chrome/Chromium is not currently supported (encrypted cookies).
 If you have multiple Firefox profiles, you can choose a specific profile in
-Settings → Subscriptions → Browser Sync.
+Settings → Subscriptions → Browser Sync. When a specific profile is selected, Browser Sync reads **only** that profile and reports `"Not logged in (<profile>)"` if it has no cookies rather than silently falling back to another profile.
 
 > **Warning:** This feature uses internal, undocumented APIs. It may stop working if services change their API structure. Use at your own risk.
 
@@ -309,6 +309,10 @@ ctest --test-dir build --output-on-failure
 ```
 
 ## Configuration
+
+All widget instances in a desktop session share a single global configuration stored in **`~/.config/plasma_ai_usage_monitorrc`** and a single process-wide data hub (`Hub.qml`). Applying a setting in **any** panel's settings dialog immediately updates every other panel without restarting `plasmashell`, and each enabled provider or subscription tool is polled, stored, and alerted once per interval regardless of how many panels carry the widget.
+
+On the first start with shared settings, existing per-widget settings from `~/.config/plasma-org.kde.plasma.desktop-appletsrc` are migrated once into `~/.config/plasma_ai_usage_monitorrc` (keeping values all copies agree on, resetting unused Codex/`googleModel` keys to defaults, standardizing Browser Sync onto Firefox profile `default-release`, and taking the most-configured panel's value on conflicts).
 
 Right-click the widget and select **Configure** to access six settings tabs:
 
