@@ -124,10 +124,10 @@ void SubscriptionToolBackendTest::testProjectedPercentAtReset()
     QCOMPARE(SubscriptionToolBackend::projectedPercentAtReset(30, start, end, mountain(2026, 1, 15, 3)),
              30.0 * 112 / 48);
 
-    // Early in the window, elapsed time is floored at 4 active hours: 2% per
-    // 4 h over the remaining 111.5 h.
+    // Early in the window, elapsed time is floored at 16 active hours (1 active day):
+    // 2% per 16 h over the remaining 111.5 h stays well below warning.
     QCOMPARE(SubscriptionToolBackend::projectedPercentAtReset(2, start, end, start.addSecs(30 * 60)),
-             2.0 + 2.0 / 4 * 111.5);
+             2.0 + 2.0 / 16 * 111.5);
 
     // After the window ends, the projection is just what was used.
     QCOMPARE(SubscriptionToolBackend::projectedPercentAtReset(60, start, end, end.addDays(1)), 60.0);
@@ -172,9 +172,11 @@ void SubscriptionToolBackendTest::testRecentEstimate()
     // Window Mon 06:00 → next Mon 06:00; Wed 12:00 leaves 74 active hours.
     const QDateTime end = mountain(2026, 1, 19, 6);
     const QDateTime noon = mountain(2026, 1, 14, 12);
-    // A slow Monday, then 1% an hour over the last two hours.
-    const QList<Sample> ticks{{mountain(2026, 1, 12, 10), 10}, {mountain(2026, 1, 14, 10), 50},
-                              {mountain(2026, 1, 14, 11), 51}, {noon, 52}};
+
+    // Full trailing active day (Tue 12:00 → Wed 12:00 = 16 active hours):
+    // usage rose from 36% to 52% (+16%), so the trailing-day rate is 1%/active-hour.
+    const QList<Sample> ticks{{mountain(2026, 1, 12, 10), 10}, {mountain(2026, 1, 13, 12), 36},
+                              {mountain(2026, 1, 14, 10), 50}, {noon, 52}};
 
     const auto estimate = SubscriptionToolBackend::recentEstimate(ticks, noon);
     QVERIFY(estimate.has_value());
@@ -185,39 +187,32 @@ void SubscriptionToolBackendTest::testRecentEstimate()
     // 48% at 1%/h is 48 active hours: Wed 10 h + Thu + Fri + Sat 6 h, so Sat 12:00.
     QCOMPARE(SubscriptionToolBackend::secondsUntilExhausted(*estimate, end, noon), 72 * kHour);
 
-    // With no new data, the countdown follows the clock.
-    const QDateTime twoMinutesLater = noon.addSecs(120);
-    const auto later = SubscriptionToolBackend::recentEstimate(ticks, twoMinutesLater);
-    QCOMPARE(SubscriptionToolBackend::secondsUntilExhausted(*later, end, twoMinutesLater), 72 * kHour - 120);
+    // Overnight (22:00 → 06:00) adds zero active hours, so the trailing-day rate holds steady.
+    const QDateTime wedNight = mountain(2026, 1, 14, 22);
+    const QDateTime thuEarly = mountain(2026, 1, 15, 3);
+    QCOMPARE(SubscriptionToolBackend::recentEstimate(ticks, wedNight)->ratePerActiveSec,
+             SubscriptionToolBackend::recentEstimate(ticks, thuEarly)->ratePerActiveSec);
 
-    // Ticks are uneven: a tick 1.5x the usual gap away still counts down.
-    const QDateTime late = mountain(2026, 1, 14, 13, 30);
-    const auto lateEstimate = SubscriptionToolBackend::recentEstimate(ticks, late);
-    QCOMPARE(SubscriptionToolBackend::secondsUntilExhausted(*lateEstimate, end, late), 72 * kHour - 90 * 60);
+    // After a full active day of silence (Thu 12:00, 16 active hours after the last tick),
+    // the trailing-day rate drops cleanly to 0 instead of staying pinned.
+    const QDateTime thuNoon = mountain(2026, 1, 15, 12);
+    const auto idle = SubscriptionToolBackend::recentEstimate(ticks, thuNoon);
+    QVERIFY(idle.has_value());
+    QCOMPARE(idle->ratePerActiveSec, 0.0);
+    QCOMPARE(SubscriptionToolBackend::secondsUntilExhausted(*idle, end, thuNoon), -1);
 
-    // Once the next tick is twice overdue, the rate is capped (under 2 points in
-    // 3 hours) and the countdown stops falling.
-    const QDateTime overdue = mountain(2026, 1, 14, 15);
-    const auto quiet = SubscriptionToolBackend::recentEstimate(ticks, overdue);
-    QCOMPARE(quiet->ratePerActiveSec, 2.0 / (3 * kHour));
-    QVERIFY(SubscriptionToolBackend::secondsUntilExhausted(*quiet, end, overdue)
-            > SubscriptionToolBackend::secondsUntilExhausted(*later, end, twoMinutesLater));
+    // A short 2-hour coding sprint (+4% in 2h) with partial history (< 16 active hours)
+    // is divided by the full 16-active-hour day (0.25%/h), NOT extrapolated as 2%/h.
+    const QList<Sample> shortSprint{{mountain(2026, 1, 14, 10), 26}, {noon, 30}};
+    const auto sprintEst = SubscriptionToolBackend::recentEstimate(shortSprint, noon);
+    QVERIFY(sprintEst.has_value());
+    QCOMPARE(sprintEst->ratePerActiveSec, 4.0 / (16 * kHour));
 
-    // The recent rate is measured in wall-clock time: ticks before 06:00 prove usage.
-    const QList<Sample> early{{mountain(2026, 1, 14, 5), 50}, {mountain(2026, 1, 14, 6), 51},
-                              {mountain(2026, 1, 14, 7), 52}};
-    QCOMPARE(SubscriptionToolBackend::recentEstimate(early, mountain(2026, 1, 14, 7))->ratePerActiveSec,
-             1.0 / kHour);
-
-    // Slow usage: with one tick in the last two hours, reach back to the one before.
-    const QList<Sample> slow{{mountain(2026, 1, 13, 10), 40}, {noon, 52}};
-    QCOMPARE(SubscriptionToolBackend::recentEstimate(slow, noon)->ratePerActiveSec, 12.0 / (26 * kHour));
-
-    // Not enough ticks, span too short (< 30m), or no rise between them: no recent estimate.
+    // Not enough history/ticks, partial span too short (< 30m), or no rise in partial window: nullopt.
     QVERIFY(!SubscriptionToolBackend::recentEstimate({}, noon).has_value());
     QVERIFY(!SubscriptionToolBackend::recentEstimate({{noon, 52}}, noon).has_value());
     QVERIFY(!SubscriptionToolBackend::recentEstimate({{noon.addSecs(-60), 52}, {noon, 52}}, noon).has_value());
-    QVERIFY(!SubscriptionToolBackend::recentEstimate({{noon.addSecs(-120), 50}, {noon, 51}}, noon).has_value());
+    QVERIFY(!SubscriptionToolBackend::recentEstimate({{noon.addSecs(-10 * 60), 50}, {noon, 51}}, noon).has_value());
 }
 
 void SubscriptionToolBackendTest::testBlendedEstimate()
@@ -225,20 +220,40 @@ void SubscriptionToolBackendTest::testBlendedEstimate()
     using Sample = SubscriptionToolBackend::PaceSample;
     const QDateTime start = mountain(2026, 1, 12, 6);
     const QDateTime end = start.addDays(7);
-    const QDateTime wedNoon = mountain(2026, 1, 14, 12);
+    // Thu 12:00: 54 active hours elapsed (Mon 16 + Tue 16 + Wed 16 + Thu 6), 58 remaining.
+    const QDateTime thuNoon = mountain(2026, 1, 15, 12);
 
-    // A short 10-minute burst falls back to the weekly average instead of spiking.
-    const QList<Sample> shortBurst{{wedNoon.addSecs(-10 * 60), 30}, {wedNoon, 31}};
-    const auto weekly = SubscriptionToolBackend::weeklyAverageEstimate(31, start, end, wedNoon);
-    const auto burstBlended = SubscriptionToolBackend::blendedEstimate(31, start, end, shortBurst, wedNoon);
+    // Healthy week (30% used by Thu noon = 0.56%/h) + normal 2-hour coding burst (+4% in 2h):
+    // must NOT falsely spike to PaceCritical or claim we'll run out before reset.
+    const QList<Sample> codingBurst{{mountain(2026, 1, 15, 10), 26}, {thuNoon, 30}};
+    const auto weekly = SubscriptionToolBackend::weeklyAverageEstimate(30, start, end, thuNoon);
+    const auto burstBlended = SubscriptionToolBackend::blendedEstimate(30, start, end, codingBurst, thuNoon);
+    // Partial history lower bound (4%/16h = 0.25%/h) is below weekly (0.56%/h), so weekly holds.
     QCOMPARE(burstBlended.ratePerActiveSec, weekly.ratePerActiveSec);
+    QVERIFY(SubscriptionToolBackend::projectedPercentAt(burstBlended, end) < 85.0);
+    QCOMPARE(SubscriptionToolBackend::secondsUntilExhausted(burstBlended, end, thuNoon), -1);
 
-    // At 1 hour (half of the 2-hour recent window), the rate is a 50/50 blend.
-    const QList<Sample> oneHour{{wedNoon.addSecs(-kHour), 28}, {wedNoon, 31}};
-    const auto recent = SubscriptionToolBackend::recentEstimate(oneHour, wedNoon);
-    QVERIFY(recent.has_value());
-    const auto halfBlended = SubscriptionToolBackend::blendedEstimate(31, start, end, oneHour, wedNoon);
-    QVERIFY(qFuzzyCompare(halfBlended.ratePerActiveSec, 0.5 * recent->ratePerActiveSec + 0.5 * weekly.ratePerActiveSec));
+    // Full trailing active day: 35% trailing-day + 65% weekly average.
+    // Heavy sustained day (+32% over the last 16 active hours = 2%/h) pulls the blend upward.
+    const QList<Sample> heavyDay{{mountain(2026, 1, 14, 12), 18}, {thuNoon, 50}};
+    const auto weeklyHeavy = SubscriptionToolBackend::weeklyAverageEstimate(50, start, end, thuNoon);
+    const auto recentHeavy = SubscriptionToolBackend::recentEstimate(heavyDay, thuNoon);
+    QVERIFY(recentHeavy.has_value());
+    const auto blendedHeavy = SubscriptionToolBackend::blendedEstimate(50, start, end, heavyDay, thuNoon);
+    QVERIFY(qFuzzyCompare(blendedHeavy.ratePerActiveSec,
+                          0.35 * recentHeavy->ratePerActiveSec + 0.65 * weeklyHeavy.ratePerActiveSec));
+    QVERIFY(blendedHeavy.ratePerActiveSec > weeklyHeavy.ratePerActiveSec);
+
+    // Quiet trailing day (+0% over the last 16 active hours) after a heavy start pulls the blend downward.
+    const QList<Sample> quietDay{{mountain(2026, 1, 14, 10), 50}, {thuNoon, 50}};
+    const auto blendedQuiet = SubscriptionToolBackend::blendedEstimate(50, start, end, quietDay, thuNoon);
+    QVERIFY(qFuzzyCompare(blendedQuiet.ratePerActiveSec, 0.65 * weeklyHeavy.ratePerActiveSec));
+    QVERIFY(blendedQuiet.ratePerActiveSec < weeklyHeavy.ratePerActiveSec);
+
+    // Partial history with a massive surge (+24% in 2h → lower bound 1.5%/h > weekly) DOES pull upward.
+    const QList<Sample> massiveSurge{{mountain(2026, 1, 15, 10), 26}, {thuNoon, 50}};
+    const auto blendedSurge = SubscriptionToolBackend::blendedEstimate(50, start, end, massiveSurge, thuNoon);
+    QVERIFY(blendedSurge.ratePerActiveSec > weeklyHeavy.ratePerActiveSec);
 }
 
 void SubscriptionToolBackendTest::testPaceLevelFor()

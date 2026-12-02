@@ -12,23 +12,25 @@ namespace {
 // Pace model: nearly all usage happens 06:00–22:00 Mountain time, every day.
 constexpr int kActiveStartHour = 6;
 constexpr int kActiveEndHour = 22;
-// Floor on elapsed active time, so a few percent in the first minutes of a
-// window doesn't extrapolate to an alarming rate.
-constexpr qint64 kMinActiveElapsedSecs = 4 * 3600;
+// Floor on elapsed active time (one active day = 1/7 of a week), so early-week
+// coding bursts don't extrapolate to an alarming rate unless >1 day's share is used.
+constexpr qint64 kMinActiveElapsedSecs = 16 * 3600;
 constexpr double kPaceWarningPercent = 85.0;
 constexpr double kPaceCriticalPercent = 100.0;
 // Hysteresis deadbands and confirmation counts to prevent threshold flicker.
 constexpr double kPaceWarningExitPercent = 80.0;
 constexpr double kPaceCriticalExitPercent = 95.0;
-constexpr double kPaceWarningImmediatePercent = 87.0;
-constexpr double kPaceCriticalImmediatePercent = 105.0;
+constexpr double kPaceWarningImmediatePercent = 92.0;
+constexpr double kPaceCriticalImmediatePercent = 115.0;
 constexpr int kPaceConfirmCount = 3;
-// Burn rate is measured over this much recent active time, once known.
-constexpr qint64 kRecentRateWindowSecs = 2 * 3600;
-// Ignore recent-tick slopes shorter than this so integer rounding doesn't spike.
+// Recent burn rate is measured over one trailing active day (16 active hours),
+// matching a realistic daily duty cycle rather than a short coding sprint.
+constexpr qint64 kRecentRateWindowSecs = 16 * 3600;
+// Ignore partial-window slopes shorter than this so integer rounding doesn't spike.
 constexpr qint64 kMinRecentSpanSecs = 30 * 60;
-constexpr qsizetype kMaxPaceTicks = 200;
-constexpr double kOverdueTickPoints = 2.0;
+// Cap on the trailing-day weight when blending with the weekly average.
+constexpr double kRecentBlendWeight = 0.35;
+constexpr qsizetype kMaxPaceTicks = 500;
 
 const QTimeZone &paceTimeZone()
 {
@@ -68,6 +70,23 @@ QDateTime addActiveSeconds(const QDateTime &from, qint64 activeSecs)
         if (activeStart >= activeEnd) continue;
         const qint64 available = activeStart.secsTo(activeEnd);
         if (remaining <= available) return activeStart.addSecs(remaining);
+        remaining -= available;
+    }
+    return QDateTime();
+}
+// The wall-clock instant `activeSecs` of active time before `from`.
+QDateTime subtractActiveSeconds(const QDateTime &from, qint64 activeSecs)
+{
+    if (!from.isValid() || activeSecs <= 0) return from;
+    const QTimeZone &tz = paceTimeZone();
+    qint64 remaining = activeSecs;
+    QDate day = from.toTimeZone(tz).date();
+    for (int i = 0; i < 366; ++i, day = day.addDays(-1)) {
+        const QDateTime activeStart(day, QTime(kActiveStartHour, 0), tz);
+        const QDateTime activeEnd = std::min(from, QDateTime(day, QTime(kActiveEndHour, 0), tz));
+        if (activeStart >= activeEnd) continue;
+        const qint64 available = activeStart.secsTo(activeEnd);
+        if (remaining <= available) return activeEnd.addSecs(-remaining);
         remaining -= available;
     }
     return QDateTime();
@@ -368,25 +387,37 @@ SubscriptionToolBackend::PaceEstimate SubscriptionToolBackend::weeklyAverageEsti
 std::optional<SubscriptionToolBackend::PaceEstimate> SubscriptionToolBackend::recentEstimate(
     const QList<PaceSample> &ticks, const QDateTime &now)
 {
-    if (ticks.size() < 2) return std::nullopt;
-    const PaceSample &last = ticks.last();
-    // Measure tick to tick over the last kRecentRateWindowSecs, reaching back to
-    // the tick before the last one when usage is slow. Ticks prove usage, so
-    // this is wall-clock time, even outside the active hours.
-    qsizetype first = ticks.size() - 2;
-    while (first > 0 && ticks[first - 1].time.secsTo(last.time) <= kRecentRateWindowSecs) --first;
-    const qint64 span = ticks[first].time.secsTo(last.time);
-    const double used = last.percent - ticks[first].percent;
-    if (span < kMinRecentSpanSecs || used <= 0.0) return std::nullopt;
-    double rate = used / static_cast<double>(span);
-    // Ticks come unevenly, so only once the next one is twice overdue is the
-    // silence taken as a slowdown: under two points used since the last tick.
-    const qint64 quiet = last.time.secsTo(now);
-    if (quiet > 0) {
-        const double maxPoints = std::min(kOverdueTickPoints, 100.0 - last.percent);
-        rate = std::min(rate, maxPoints / static_cast<double>(quiet));
+    if (ticks.isEmpty() || !now.isValid()) return std::nullopt;
+
+    qsizetype lastIdx = ticks.size() - 1;
+    while (lastIdx > 0 && ticks[lastIdx].time > now) --lastIdx;
+    if (ticks[lastIdx].time > now) return std::nullopt;
+
+    const double currentPercent = ticks[lastIdx].percent;
+    const QDateTime cutoff = subtractActiveSeconds(now, kRecentRateWindowSecs);
+    if (!cutoff.isValid()) return std::nullopt;
+
+    // Full trailing active day observed: step-function baseline at `cutoff`
+    // (usage held at the last sample at or before `cutoff`).
+    if (ticks.first().time <= cutoff) {
+        qsizetype baseIdx = 0;
+        for (qsizetype i = 1; i <= lastIdx && ticks[i].time <= cutoff; ++i) {
+            baseIdx = i;
+        }
+        const double used = std::max(0.0, currentPercent - ticks[baseIdx].percent);
+        const double rate = used / static_cast<double>(kRecentRateWindowSecs);
+        return PaceEstimate{now, currentPercent, rate};
     }
-    return PaceEstimate{last.time, last.percent, rate};
+
+    // Partial history (< 16 active hours): dividing observed delta by the full
+    // 16-hour window yields a true lower bound on the trailing-day burn rate,
+    // preventing short coding sprints from extrapolating to 16 h/day.
+    if (lastIdx < 1) return std::nullopt;
+    const qint64 observedActive = activeSecondsBetween(ticks.first().time, now);
+    const double used = currentPercent - ticks.first().percent;
+    if (observedActive < kMinRecentSpanSecs || used <= 0.0) return std::nullopt;
+    const double rate = used / static_cast<double>(kRecentRateWindowSecs);
+    return PaceEstimate{now, currentPercent, rate};
 }
 
 SubscriptionToolBackend::PaceEstimate SubscriptionToolBackend::blendedEstimate(
@@ -397,14 +428,16 @@ SubscriptionToolBackend::PaceEstimate SubscriptionToolBackend::blendedEstimate(
     const auto recent = recentEstimate(ticks, now);
     if (!recent.has_value()) return weekly;
 
-    const PaceSample &last = ticks.last();
-    qsizetype first = ticks.size() - 2;
-    while (first > 0 && ticks[first - 1].time.secsTo(last.time) <= kRecentRateWindowSecs) --first;
-    const qint64 span = ticks[first].time.secsTo(last.time);
-    const double weight = std::clamp(static_cast<double>(span) / static_cast<double>(kRecentRateWindowSecs), 0.0, 1.0);
-    if (weight >= 1.0) return *recent;
+    const QDateTime cutoff = subtractActiveSeconds(now, kRecentRateWindowSecs);
+    const bool hasFullWindow = cutoff.isValid() && !ticks.isEmpty() && ticks.first().time <= cutoff;
+    // With only partial history, `recent` is a lower bound: only let it pull
+    // the estimate upward (e.g. a genuine heavy surge), never artificially down.
+    if (!hasFullWindow && recent->ratePerActiveSec <= weekly.ratePerActiveSec) {
+        return weekly;
+    }
 
-    const double rate = weight * recent->ratePerActiveSec + (1.0 - weight) * weekly.ratePerActiveSec;
+    const double rate = kRecentBlendWeight * recent->ratePerActiveSec
+                        + (1.0 - kRecentBlendWeight) * weekly.ratePerActiveSec;
     return PaceEstimate{now, usedPercent, rate};
 }
 
@@ -461,11 +494,15 @@ void SubscriptionToolBackend::recordPaceSamples()
             history.ticks.clear(); // a new window started
             history.hasStabilizedLevel = false;
             history.pendingCount = 0;
-        } else if (history.seen) {
-            // Only observed changes are ticks: the first reading may be mid-step.
-            history.ticks.append({now, percent});
-            while (history.ticks.size() > kMaxPaceTicks) history.ticks.removeFirst();
         }
+        history.ticks.append({now, percent});
+        const QDateTime cutoff = subtractActiveSeconds(now, kRecentRateWindowSecs);
+        if (cutoff.isValid()) {
+            while (history.ticks.size() > 2 && history.ticks[1].time <= cutoff) {
+                history.ticks.removeFirst();
+            }
+        }
+        while (history.ticks.size() > kMaxPaceTicks) history.ticks.removeFirst();
         history.seen = true;
         history.lastPercent = percent;
     };
