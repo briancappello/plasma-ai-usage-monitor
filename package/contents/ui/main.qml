@@ -67,6 +67,12 @@ PlasmoidItem {
     readonly property string warningNotificationIcon: "dialog-warning"
     readonly property string errorNotificationIcon: "dialog-error"
 
+    // Mirror per-applet configuration to/from SharedSettings (~/.config/plasma_ai_usage_monitorrc)
+    SettingsMirror {
+        id: settingsMirror
+        configuration: Plasmoid.configuration
+    }
+
     // Notification de-duplication. See NotificationGate.qml: an alert fires once
     // per occurrence and only re-arms when the condition clears.
     NotificationGate {

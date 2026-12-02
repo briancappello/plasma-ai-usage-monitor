@@ -3,6 +3,7 @@ project(plasma-ai-usage-monitor VERSION 4.2.0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTORCC ON)
 
 find_package(ECM REQUIRED NO_MODULE)
 set(CMAKE_MODULE_PATH ${ECM_MODULE_PATH})
@@ -14,8 +15,9 @@ include(KDEInstallDirs)
 include(KDECMakeSettings)
 include(KDECompilerSettings NO_POLICY_SCOPE)
 
-find_package(Qt6 REQUIRED COMPONENTS Core Qml Quick Network Sql)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Qml Quick Network Sql)
 find_package(Plasma REQUIRED)
+find_package(KF6Config REQUIRED)
 find_package(KF6Wallet REQUIRED)
 find_package(KF6Notifications REQUIRED)
 find_package(KF6I18n REQUIRED)

@@ -1,5 +1,6 @@
 #include "aiusageplugin.h"
 #include "appinfo.h"
+#include "sharedsettings.h"
 #include "secretsmanager.h"
 #include "providerbackend.h"
 #include "openaiprovider.h"
@@ -40,7 +41,13 @@ void AiUsagePlugin::registerTypes(const char *uri)
             return new AppInfo();
         });
 
+    qmlRegisterSingletonType<SharedSettingsQml>(uri, 1, 0, "SharedSettings",
+        [](QQmlEngine *, QJSEngine *) -> QObject * {
+            return new SharedSettingsQml();
+        });
+
     // Register C++ types for use in QML
+    qmlRegisterType<SettingsMirror>(uri, 1, 0, "SettingsMirror");
     qmlRegisterType<SecretsManager>(uri, 1, 0, "SecretsManager");
     qmlRegisterType<OpenAIProvider>(uri, 1, 0, "OpenAIProvider");
     qmlRegisterType<AzureOpenAIProvider>(uri, 1, 0, "AzureOpenAIProvider");

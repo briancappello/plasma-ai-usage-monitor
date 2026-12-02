@@ -166,12 +166,29 @@ target_link_libraries(test_usagedatabase_extended
 add_test(NAME usagedatabase_extended COMMAND test_usagedatabase_extended)
 
 # --- Script-based tests ---
+add_test(NAME embedded_schema_sync COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_embedded_schema.sh)
 add_test(NAME version_consistency COMMAND ${CMAKE_SOURCE_DIR}/scripts/check_version_consistency.sh)
 add_test(NAME no_hardcoded_versions COMMAND ${CMAKE_SOURCE_DIR}/scripts/check_no_hardcoded_versions.sh)
 add_test(NAME plasma_reload COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/test_reload_plasma.sh)
 add_test(NAME staged_settings COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_staged_settings.sh)
 add_test(NAME panel_defaults COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_panel_defaults.sh)
 add_test(NAME remove_user_plasmoid COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/test_remove_user_local_plasmoid.sh)
+
+# --- SharedSettings + SettingsMirror unit test ---
+add_executable(test_sharedsettings
+    test_sharedsettings.cpp
+    ${CMAKE_SOURCE_DIR}/plugin/sharedsettings.cpp
+    ${CMAKE_SOURCE_DIR}/plugin/resources.qrc
+)
+target_compile_definitions(test_sharedsettings
+    PRIVATE SOURCE_ROOT_DIR="${CMAKE_SOURCE_DIR}"
+)
+target_include_directories(test_sharedsettings PRIVATE ${CMAKE_SOURCE_DIR}/plugin)
+target_link_libraries(test_sharedsettings
+    PRIVATE Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test KF6::ConfigCore KF6::ConfigGui KF6::ConfigQml
+)
+add_test(NAME sharedsettings COMMAND test_sharedsettings)
+set_tests_properties(sharedsettings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # --- Antigravity CLI monitor unit test ---
 add_executable(test_antigravitymonitor

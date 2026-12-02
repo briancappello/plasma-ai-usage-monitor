@@ -1,6 +1,7 @@
 set(aiusagemonitor_SRCS
     aiusageplugin.cpp
     appinfo.cpp
+    sharedsettings.cpp
     secretsmanager.cpp
     providerbackend.cpp
     openaicompatibleprovider.cpp
@@ -33,6 +34,7 @@ set(aiusagemonitor_SRCS
 set(aiusagemonitor_HDRS
     aiusageplugin.h
     appinfo.h
+    sharedsettings.h
     secretsmanager.h
     providerbackend.h
     openaicompatibleprovider.h
@@ -63,7 +65,17 @@ set(aiusagemonitor_HDRS
     ollamaprovider.h
 )
 
-add_library(aiusagemonitorplugin SHARED ${aiusagemonitor_SRCS} ${aiusagemonitor_HDRS})
+add_library(aiusagemonitorplugin SHARED
+    ${aiusagemonitor_SRCS}
+    ${aiusagemonitor_HDRS}
+    resources.qrc
+)
+
+add_custom_command(TARGET aiusagemonitorplugin PRE_BUILD
+    COMMAND bash "${CMAKE_SOURCE_DIR}/scripts/check_embedded_schema.sh"
+    COMMENT "Checking embedded main.xml matches packaged main.xml"
+    VERBATIM
+)
 
 target_compile_definitions(aiusagemonitorplugin
     PRIVATE AIUSAGE_MONITOR_VERSION="${PROJECT_VERSION}"
@@ -71,10 +83,14 @@ target_compile_definitions(aiusagemonitorplugin
 
 target_link_libraries(aiusagemonitorplugin
     Qt6::Core
+    Qt6::Gui
     Qt6::Qml
     Qt6::Quick
     Qt6::Network
     Qt6::Sql
+    KF6::ConfigCore
+    KF6::ConfigGui
+    KF6::ConfigQml
     KF6::Wallet
     KF6::Notifications
     KF6::I18n
