@@ -390,7 +390,7 @@ ColumnLayout {
                                 Layout.fillWidth: true
                             }
                             PlasmaComponents.Label {
-                                text: (modelData.percent ?? 0) + " / 100"
+                                text: Math.round(modelData.percent ?? 0) + " / 100"
                                 font.pointSize: Kirigami.Theme.smallFont.pointSize
                                 font.bold: true
                             }
@@ -411,17 +411,29 @@ ColumnLayout {
                             contentItem: Rectangle {
                                 width: parent.visualPosition * parent.width
                                 height: 6; radius: 3
-                                color: paceColor(modelData.paceLevel ?? 0)
+                                color: windowColor(modelData.percent ?? 0, modelData.paceLevel ?? -1)
                                 Behavior on width { NumberAnimation { duration: 300; easing.type: Easing.InOutQuad } }
                                 Behavior on color { ColorAnimation { duration: 300 } }
                             }
                         }
 
-                        PlasmaComponents.Label {
-                            text: paceText(modelData.percent ?? 0, modelData.timeUntilExhausted ?? "")
-                            font.pointSize: Kirigami.Theme.smallFont.pointSize
-                            opacity: 0.4
-                            color: paceColor(modelData.paceLevel ?? 0)
+                        RowLayout {
+                            Layout.fillWidth: true
+                            PlasmaComponents.Label {
+                                text: (modelData.paceLevel ?? -1) >= 0
+                                    ? paceText(modelData.percent ?? 0, modelData.timeUntilExhausted ?? "")
+                                    : Math.round(modelData.percent ?? 0) + "% " + i18n("used")
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                opacity: 0.4
+                                color: windowColor(modelData.percent ?? 0, modelData.paceLevel ?? -1)
+                            }
+                            Item { Layout.fillWidth: true }
+                            PlasmaComponents.Label {
+                                visible: (modelData.timeUntilReset ?? "") !== ""
+                                text: i18n("Resets in %1", modelData.timeUntilReset ?? "")
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                opacity: 0.4
+                            }
                         }
                     }
                 }

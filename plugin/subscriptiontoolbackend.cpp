@@ -443,6 +443,7 @@ void SubscriptionToolBackend::recordPaceSamples()
     if (hasSecondaryLimit() && m_secondaryUsageLimit > 0) record(QStringLiteral("secondary"), secondaryPercentUsed());
     for (const QVariant &entry : std::as_const(m_scopedLimits)) {
         const QVariantMap limit = entry.toMap();
+        if (!limit.value(QStringLiteral("paced"), true).toBool()) continue;
         record(QStringLiteral("scoped:") + limit.value(QStringLiteral("name")).toString(),
                limit.value(QStringLiteral("percent")).toDouble());
     }
@@ -638,7 +639,8 @@ void SubscriptionToolBackend::setRemainingCredits(int credits) { m_remainingCred
 
 QVariantList SubscriptionToolBackend::scopedLimits() const
 {
-    // Scoped limits are weekly windows ending at resetsAt.
+    // Scoped limits are weekly windows ending at resetsAt unless marked paced=false
+    // (e.g. Antigravity's stacked 5-hour rolling window).
     const QDateTime now = QDateTime::currentDateTimeUtc();
     QVariantList withPace;
     withPace.reserve(m_scopedLimits.size());
@@ -646,6 +648,17 @@ QVariantList SubscriptionToolBackend::scopedLimits() const
         QVariantMap limit = entry.toMap();
         const double percent = limit.value(QStringLiteral("percent")).toDouble();
         const QDateTime resetsAt = QDateTime::fromString(limit.value(QStringLiteral("resetsAt")).toString(), Qt::ISODate);
+        const bool paced = limit.value(QStringLiteral("paced"), true).toBool();
+        if (resetsAt.isValid() && resetsAt > now) {
+            limit.insert(QStringLiteral("timeUntilReset"), formatDuration(now.secsTo(resetsAt)));
+        }
+        if (!paced) {
+            limit.insert(QStringLiteral("projectedPercent"), percent);
+            limit.insert(QStringLiteral("timeUntilExhausted"), QString());
+            limit.insert(QStringLiteral("paceLevel"), static_cast<int>(PaceNone));
+            withPace.append(limit);
+            continue;
+        }
         double projected = percent;
         qint64 exhausted = -1;
         if (resetsAt.isValid()) {

@@ -26,6 +26,7 @@ set(TEST_SUBSCRIPTION_SRC
     ${CMAKE_SOURCE_DIR}/plugin/codexclimonitor.cpp
     ${CMAKE_SOURCE_DIR}/plugin/copilotmonitor.cpp
     ${CMAKE_SOURCE_DIR}/plugin/opencodemonitor.cpp
+    ${CMAKE_SOURCE_DIR}/plugin/antigravitymonitor.cpp
 )
 
 set(TEST_PROVIDER_BACKEND_ONLY_SRC
@@ -171,6 +172,16 @@ add_test(NAME plasma_reload COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/test_reload
 add_test(NAME staged_settings COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_staged_settings.sh)
 add_test(NAME panel_defaults COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/check_panel_defaults.sh)
 add_test(NAME remove_user_plasmoid COMMAND bash ${CMAKE_SOURCE_DIR}/scripts/test_remove_user_local_plasmoid.sh)
+
+# --- Antigravity CLI monitor unit test ---
+add_executable(test_antigravitymonitor
+    test_antigravitymonitor.cpp
+    ${CMAKE_SOURCE_DIR}/plugin/subscriptiontoolbackend.cpp
+    ${CMAKE_SOURCE_DIR}/plugin/antigravitymonitor.cpp
+)
+target_include_directories(test_antigravitymonitor PRIVATE ${CMAKE_SOURCE_DIR}/plugin)
+target_link_libraries(test_antigravitymonitor PRIVATE Qt6::Core Qt6::Test Qt6::Network KF6::I18n)
+add_test(NAME antigravitymonitor COMMAND test_antigravitymonitor)
 
 # --- Browser cookie extraction regression test ---
 add_executable(test_browsercookieextractor

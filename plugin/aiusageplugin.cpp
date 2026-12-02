@@ -23,6 +23,7 @@
 #include "opencodemonitor.h"
 #include "cursormonitor.h"
 #include "windsurfmonitor.h"
+#include "antigravitymonitor.h"
 #include "browsercookieextractor.h"
 #include "loofiserverprovider.h"
 #include "ollamaprovider.h"
@@ -63,6 +64,7 @@ void AiUsagePlugin::registerTypes(const char *uri)
     qmlRegisterType<OpenCodeMonitor>(uri, 1, 0, "OpenCodeMonitor");
     qmlRegisterType<CursorMonitor>(uri, 1, 0, "CursorMonitor");
     qmlRegisterType<WindsurfMonitor>(uri, 1, 0, "WindsurfMonitor");
+    qmlRegisterType<AntigravityMonitor>(uri, 1, 0, "AntigravityMonitor");
 
     // Browser cookie extraction for sync
     qmlRegisterType<BrowserCookieExtractor>(uri, 1, 0, "BrowserCookieExtractor");

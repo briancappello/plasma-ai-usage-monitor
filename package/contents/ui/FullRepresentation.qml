@@ -549,9 +549,14 @@ PlasmaExtras.Representation {
                                 display: PlasmaComponents.AbstractButton.IconOnly
                                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
                                 Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                                visible: plasmoid.configuration.browserSyncEnabled
-                                onClicked: root.performBrowserSync()
-                                PlasmaComponents.ToolTip { text: i18n("Sync usage data from browser") }
+                                visible: plasmoid.configuration.browserSyncEnabled || plasmoid.configuration.antigravityEnabled
+                                onClicked: {
+                                    root.performBrowserSync();
+                                    if (plasmoid.configuration.antigravityEnabled) {
+                                        root.antigravity.refreshQuota();
+                                    }
+                                }
+                                PlasmaComponents.ToolTip { text: i18n("Sync subscription tool usage") }
                             }
                         }
                     }
@@ -571,7 +576,11 @@ PlasmaExtras.Representation {
                             monitor: modelData.monitor ?? null
 
                             onSyncRequested: {
-                                root.performBrowserSync();
+                                if (modelData.monitor && typeof modelData.monitor.refreshQuota === "function") {
+                                    modelData.monitor.refreshQuota();
+                                } else {
+                                    root.performBrowserSync();
+                                }
                             }
                         }
                     }

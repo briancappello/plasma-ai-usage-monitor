@@ -8,7 +8,11 @@ Item {
     width: 180
     height: 46
     property var allProviders: []
-    property var allSubscriptionTools: [{ enabled: true, monitor: monitor }, { enabled: true, monitor: secondMonitor }]
+    property var allSubscriptionTools: [
+        { enabled: true, monitor: monitor },
+        { enabled: true, monitor: secondMonitor },
+        { enabled: true, monitor: antigravityMonitor }
+    ]
     property int connectedCount: 0
     function i18n(text) { return text; }
 
@@ -65,6 +69,30 @@ Item {
         property var scopedLimits: []
         property int secondsUntilReset: 3600
         property int secondarySecondsUntilReset: 86400
+        property int secondsUntilExhausted: -1
+        property int secondarySecondsUntilExhausted: -1
+        property bool limitReached: false
+        signal usageUpdated()
+    }
+
+    // Antigravity-like: Gemini weekly primary window ('W', paced) stacked above
+    // Gemini 5-hour window ('5', unpaced, colored by usage thresholds).
+    QtObject {
+        id: antigravityMonitor
+        property bool installed: true
+        property bool hasSubscriptionCost: true
+        property bool hasSecondaryLimit: false
+        property string periodLabel: "Weekly"
+        property string secondaryPeriodLabel: ""
+        property int usageLimit: 100
+        property int secondaryUsageLimit: 0
+        property real percentUsed: 12.5
+        property real secondaryPercentUsed: 0
+        property int paceLevel: 0
+        property int secondaryPaceLevel: -1
+        property var scopedLimits: [{ name: "5-hour window", percent: 25, paceLevel: -1 }]
+        property int secondsUntilReset: 5 * 86400 + 4 * 3600
+        property int secondarySecondsUntilReset: 0
         property int secondsUntilExhausted: -1
         property int secondarySecondsUntilExhausted: -1
         property bool limitReached: false
@@ -217,6 +245,33 @@ Item {
             compare(quota.fillColor, Kirigami.Theme.neutralTextColor);
             compare(compact.hasWarning, true);
             secondMonitor.percentUsed = 23;
+            plasmoid.configuration.chartQuotaWindow = "weekly";
+
+            // Antigravity stacks Weekly ('W', paced) on top of 5-hour ('5', unpaced).
+            plasmoid.configuration.chartToolIndex = 2;
+            verify(scoped.visible);
+            compare(quota.letter, "W");
+            compare(scoped.letter, "5");
+            compare(quota.pct, 0.125);
+            compare(scoped.pct, 0.25);
+            compare(quota.fillColor, Kirigami.Theme.positiveTextColor);
+            compare(scoped.fillColor, Kirigami.Theme.positiveTextColor);
+            compare(countdown.formatCountdown(), "5d 4h");
+
+            // Even when Weekly pace is green, a high unpaced 5-hour bar raises warning/critical.
+            antigravityMonitor.scopedLimits = [{ name: "5-hour window", percent: 84, paceLevel: -1 }];
+            compare(scoped.fillColor, Kirigami.Theme.neutralTextColor);
+            compare(compact.hasWarning, true);
+            compare(compact.hasCritical, false);
+
+            antigravityMonitor.scopedLimits = [{ name: "5-hour window", percent: 96, paceLevel: -1 }];
+            compare(scoped.fillColor, Kirigami.Theme.negativeTextColor);
+            compare(compact.hasCritical, true);
+
+            // Session window option cannot hide Antigravity's Weekly + 5h stack.
+            plasmoid.configuration.chartQuotaWindow = "session";
+            compare(quota.letter, "W");
+            compare(scoped.letter, "5");
             plasmoid.configuration.chartQuotaWindow = "weekly";
         }
     }

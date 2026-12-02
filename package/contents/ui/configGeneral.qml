@@ -112,7 +112,7 @@ KCM.SimpleKCM {
             QQC2.ComboBox {
                 id: chartToolCombo
                 Layout.fillWidth: true
-                model: [i18n("Claude Code"), i18n("OpenCode"), i18n("Codex CLI"), i18n("GitHub Copilot")]
+                model: [i18n("Claude Code"), i18n("OpenCode"), i18n("Codex CLI"), i18n("GitHub Copilot"), i18n("Antigravity")]
                 currentIndex: plasmoid.configuration.chartToolIndex
                 QQC2.ToolTip.text: i18n("Which subscription tool to display in the panel chart")
                 QQC2.ToolTip.visible: hovered
@@ -134,7 +134,7 @@ KCM.SimpleKCM {
                 model: [i18n("Weekly limit"), i18n("Codex 5-hour window")]
                 currentIndex: generalPage.cfg_chartQuotaWindow === "session" ? 1 : 0
                 onActivated: generalPage.cfg_chartQuotaWindow = currentIndex === 1 ? "session" : "weekly"
-                QQC2.ToolTip.text: i18n("Which usage window the panel chart and reset countdown track. Claude tools only have a weekly limit and always show it, with the per-model weekly limit stacked below.")
+                QQC2.ToolTip.text: i18n("Which usage window the panel chart and reset countdown track. Claude and Antigravity always show their weekly bar on top with their secondary bar stacked below.")
                 QQC2.ToolTip.visible: hovered
                 QQC2.ToolTip.delay: 500
             }

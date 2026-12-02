@@ -35,7 +35,7 @@ A native KDE Plasma 6 plasmoid that monitors AI API token usage, rate limits, an
 
 **Supported providers:** Loofi Server, OpenAI, Azure OpenAI, Anthropic (Claude), Google Gemini, Mistral AI, DeepSeek, Groq, xAI (Grok), OpenRouter, Together AI, Cohere, Google Veo
 
-**Supported subscription tools:** Claude Code, OpenAI Codex CLI, GitHub Copilot
+**Supported subscription tools:** Claude Code, OpenCode, OpenAI Codex CLI, GitHub Copilot, Antigravity (`agy` CLI)
 
 ## Features
 
@@ -80,6 +80,12 @@ In addition to API providers, the widget tracks usage limits for subscription-ba
 - Tracks monthly premium request limits (resets 1st of each month UTC)
 - Plans: **Free** (50/mo), **Pro** (300/mo), **Pro+** (1500/mo), **Business** (300/mo), **Enterprise** (1000/mo)
 - Optional GitHub API integration for organization-level seat metrics (requires PAT with `manage_billing:copilot` scope)
+
+### Antigravity (`agy` CLI)
+
+- Syncs rolling quotas directly from `agy --output-format json -p /usage` (zero LLM turns, zero token cost, no desktop app or Browser Sync required)
+- Plans: **Standard**, **Pro**, **Ultra**
+- Panel chart stacks the Gemini **Weekly** bar (`W`, pace-colored with run-out/reset countdown) above the Gemini **5-hour** bar (`5`, threshold-colored); popup card also displays Claude & GPT buckets
 
 **Note:** None of these tools expose public APIs for individual quota checking. Usage is self-tracked locally via filesystem monitoring and manual counting, with limits auto-populated from plan presets.
 

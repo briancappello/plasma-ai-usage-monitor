@@ -24,6 +24,7 @@ set(aiusagemonitor_SRCS
     opencodemonitor.cpp
     cursormonitor.cpp
     windsurfmonitor.cpp
+    antigravitymonitor.cpp
     browsercookieextractor.cpp
     loofiserverprovider.cpp
     ollamaprovider.cpp
@@ -56,6 +57,7 @@ set(aiusagemonitor_HDRS
     opencodemonitor.h
     cursormonitor.h
     windsurfmonitor.h
+    antigravitymonitor.h
     browsercookieextractor.h
     loofiserverprovider.h
     ollamaprovider.h

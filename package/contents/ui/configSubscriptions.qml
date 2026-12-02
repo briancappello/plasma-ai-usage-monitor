@@ -39,6 +39,11 @@ KCM.SimpleKCM {
     property alias cfg_copilotNotifications: copilotNotifySwitch.checked
     property alias cfg_copilotOrgName: copilotOrgField.text
 
+    // ── Google Antigravity ──
+    property alias cfg_antigravityEnabled: antigravitySwitch.checked
+    property alias cfg_antigravityPlan: antigravityPlanCombo.currentIndex
+    property alias cfg_antigravityNotifications: antigravityNotifySwitch.checked
+
     // Track key dirtiness for Copilot PAT
     property bool copilotTokenDirty: false
 
@@ -110,6 +115,11 @@ KCM.SimpleKCM {
 
     CopilotMonitor {
         id: copilotDetector
+        Component.onCompleted: checkToolInstalled()
+    }
+
+    AntigravityMonitor {
+        id: antigravityDetector
         Component.onCompleted: checkToolInstalled()
     }
 
@@ -703,6 +713,88 @@ KCM.SimpleKCM {
                 text: plasmoid.configuration.copilotOrgName
                 placeholderText: i18n("my-org-name")
                 Layout.fillWidth: true
+            }
+        }
+
+        // ══════════════════════════════════════════════
+        // ── Google Antigravity (agy CLI) ──
+        // ══════════════════════════════════════════════
+
+        Kirigami.Separator {
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.largeSpacing
+        }
+        QQC2.Label {
+            text: i18n("Antigravity (agy CLI)")
+            font.bold: true
+        }
+
+        QQC2.Label {
+            Layout.fillWidth: true
+            wrapMode: Text.WordWrap
+            text: i18n("Syncs Gemini weekly and 5-hour rolling quotas directly from the `agy` CLI (`agy -p /usage`), without requiring Browser Sync or the Antigravity desktop app.")
+            font.pointSize: Kirigami.Theme.smallFont.pointSize
+            opacity: 0.7
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.Label {
+                text: i18n("Enable:")
+                Layout.preferredWidth: subscriptionsPage.labelWidth
+            }
+            QQC2.Switch {
+                id: antigravitySwitch
+                checked: plasmoid.configuration.antigravityEnabled
+            }
+            QQC2.Label {
+                Layout.fillWidth: true
+                elide: Text.ElideRight
+                text: antigravityDetector.installed
+                    ? "✓ " + i18n("agy CLI detected")
+                    : "✗ " + i18n("agy CLI not found")
+                color: antigravityDetector.installed
+                    ? Kirigami.Theme.positiveTextColor
+                    : Kirigami.Theme.disabledTextColor
+                font.pointSize: Kirigami.Theme.smallFont.pointSize
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.Label {
+                text: i18n("Plan:")
+                Layout.preferredWidth: subscriptionsPage.labelWidth
+            }
+            QQC2.ComboBox {
+                id: antigravityPlanCombo
+                enabled: antigravitySwitch.checked
+                Layout.fillWidth: true
+                model: antigravityDetector.availablePlans()
+                currentIndex: plasmoid.configuration.antigravityPlan
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.Label {
+                text: i18n("Notifications:")
+                Layout.preferredWidth: subscriptionsPage.labelWidth
+            }
+            QQC2.Switch {
+                id: antigravityNotifySwitch
+                enabled: antigravitySwitch.checked
+                checked: plasmoid.configuration.antigravityNotifications
+            }
+            QQC2.Label {
+                text: i18n("Notify at 80% and 100% of limit")
+                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                opacity: 0.6
+                Layout.fillWidth: true
+                elide: Text.ElideRight
             }
         }
 

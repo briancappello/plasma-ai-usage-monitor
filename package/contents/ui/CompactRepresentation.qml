@@ -180,7 +180,7 @@ MouseArea {
         visible: compactRoot.displayMode === "chart"
 
         // Resolve which monitor to display from the chartToolIndex config
-        // Index order matches allSubscriptionTools: 0=Claude Code, 1=OpenCode, 2=Codex CLI, 3=Copilot
+        // Index order matches allSubscriptionTools: 0=Claude Code, 1=OpenCode, 2=Codex CLI, 3=Copilot, 4=Antigravity
         readonly property var allTools: root.allSubscriptionTools ?? []
         readonly property int toolIdx: Math.min(
             Math.max(0, plasmoid.configuration.chartToolIndex ?? 0),
@@ -513,8 +513,14 @@ MouseArea {
             level = pct >= 95 ? 2 : pct >= 80 ? 1 : 0;
         }
         var scoped = monitor.scopedLimits ?? [];
-        for (var i = 0; i < scoped.length; i++)
-            level = Math.max(level, scoped[i].paceLevel ?? 0);
+        for (var i = 0; i < scoped.length; i++) {
+            var sp = scoped[i].paceLevel ?? -1;
+            var sLevel = sp >= 0
+                ? sp
+                : ((scoped[i].percent ?? 0) >= plasmoid.configuration.criticalThreshold ? 2
+                   : (scoped[i].percent ?? 0) >= plasmoid.configuration.warningThreshold ? 1 : 0);
+            level = Math.max(level, sLevel);
+        }
         return level;
     }
 

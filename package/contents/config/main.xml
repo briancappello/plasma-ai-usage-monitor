@@ -194,6 +194,18 @@
         <entry name="windsurfNotifications" type="Bool">
             <default>true</default>
         </entry>
+
+        <!-- Google Antigravity (agy CLI) -->
+        <entry name="antigravityEnabled" type="Bool">
+            <default>false</default>
+        </entry>
+        <entry name="antigravityPlan" type="Int">
+            <default>1</default>
+            <label>Plan index: 0=Standard, 1=Pro, 2=Ultra</label>
+        </entry>
+        <entry name="antigravityNotifications" type="Bool">
+            <default>true</default>
+        </entry>
     </group>
 
     <group name="Providers">

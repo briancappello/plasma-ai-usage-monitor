@@ -59,6 +59,7 @@ PlasmoidItem {
     property alias openCode: openCodeMonitor
     property alias codexCli: codexCliMonitor
     property alias copilot: copilotMonitor
+    property alias antigravity: antigravityMonitor
     property alias cursor: cursorMonitor
     property alias windsurf: windsurfMonitor
 
@@ -431,6 +432,36 @@ PlasmoidItem {
         }
     }
 
+    AntigravityMonitor {
+        id: antigravityMonitor
+        enabled: plasmoid.configuration.antigravityEnabled
+
+        Component.onCompleted: {
+            checkToolInstalled();
+            var plans = availablePlans();
+            var idx = plasmoid.configuration.antigravityPlan;
+            if (idx >= 0 && idx < plans.length) {
+                planTier = plans[idx];
+            }
+        }
+
+        onLimitWarning: function(tool, percent) {
+            handleToolLimitWarning(tool, percent);
+        }
+        onLimitReached: function(tool) {
+            handleToolLimitReached(tool);
+        }
+        onSyncDiagnostic: function(toolName, code, message) {
+            handleToolSyncDiagnostic(toolName, code, message);
+        }
+        onSyncCompleted: function(success, message) {
+            handleToolSyncCompleted(antigravityMonitor, success);
+        }
+        onUsageUpdated: {
+            recordToolUsageSnapshot(antigravityMonitor);
+        }
+    }
+
     // ── Subscription Notification ──
 
     Notification {
@@ -628,6 +659,15 @@ PlasmoidItem {
         onTriggered: usageDatabase.pruneOldData()
     }
 
+    // Antigravity CLI quota refresh (independent of Firefox Browser Sync)
+    Timer {
+        id: antigravityRefreshTimer
+        interval: Math.max(60, plasmoid.configuration.refreshInterval) * 1000
+        running: plasmoid.configuration.antigravityEnabled
+        repeat: true
+        onTriggered: antigravityMonitor.refreshQuota()
+    }
+
     // Copilot org metrics refresh (runs once every hour)
     Timer {
         id: copilotOrgTimer
@@ -671,6 +711,7 @@ PlasmoidItem {
         { name: "OpenCode", monitor: openCodeMonitor, enabled: plasmoid.configuration.openCodeEnabled, notify: plasmoid.configuration.openCodeNotifications },
         { name: "Codex CLI", monitor: codexCliMonitor, enabled: plasmoid.configuration.codexEnabled, notify: plasmoid.configuration.codexNotifications },
         { name: "GitHub Copilot", monitor: copilotMonitor, enabled: plasmoid.configuration.copilotEnabled, notify: plasmoid.configuration.copilotNotifications },
+        { name: "Antigravity", monitor: antigravityMonitor, enabled: plasmoid.configuration.antigravityEnabled, notify: plasmoid.configuration.antigravityNotifications },
         { name: "Cursor AI", monitor: cursorMonitor, enabled: plasmoid.configuration.cursorEnabled, notify: plasmoid.configuration.cursorNotifications },
         { name: "Windsurf", monitor: windsurfMonitor, enabled: plasmoid.configuration.windsurfEnabled, notify: plasmoid.configuration.windsurfNotifications }
     ]
@@ -734,6 +775,9 @@ PlasmoidItem {
             if (provider.enabled && canRefreshBackend(provider.backend, provider.requiresApiKey !== false)) {
                 allProviders[i].backend.refresh();
             }
+        }
+        if (plasmoid.configuration.antigravityEnabled) {
+            antigravityMonitor.refreshQuota();
         }
     }
 
@@ -1012,7 +1056,7 @@ PlasmoidItem {
     function handleToolSyncDiagnostic(toolName, code, message) {
         if (!plasmoid.configuration.alertsEnabled) return;
         if (!isToolNotificationEnabled(toolName)) return;
-        if (code === "not_logged_in" || code === "cookies_not_found") return;
+        if (code === "not_logged_in" || code === "cookies_not_found" || code === "not_installed") return;
         if (!canNotify("tool_sync_" + toolName + "_" + code, message)) return;
 
         var severity = Notification.LowUrgency;
@@ -1204,6 +1248,20 @@ PlasmoidItem {
         function onWindsurfEnabledChanged() {
             windsurfMonitor.enabled = plasmoid.configuration.windsurfEnabled;
             if (windsurfMonitor.enabled) windsurfMonitor.checkToolInstalled();
+        }
+        function onAntigravityEnabledChanged() {
+            antigravityMonitor.enabled = plasmoid.configuration.antigravityEnabled;
+            if (antigravityMonitor.enabled) {
+                antigravityMonitor.checkToolInstalled();
+                antigravityMonitor.refreshQuota();
+            }
+        }
+        function onAntigravityPlanChanged() {
+            var plans = antigravityMonitor.availablePlans();
+            var idx = plasmoid.configuration.antigravityPlan;
+            if (idx >= 0 && idx < plans.length) {
+                antigravityMonitor.planTier = plans[idx];
+            }
         }
     }
 }
