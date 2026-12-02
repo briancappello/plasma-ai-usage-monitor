@@ -17,8 +17,16 @@ constexpr int kActiveEndHour = 22;
 constexpr qint64 kMinActiveElapsedSecs = 4 * 3600;
 constexpr double kPaceWarningPercent = 85.0;
 constexpr double kPaceCriticalPercent = 100.0;
+// Hysteresis deadbands and confirmation counts to prevent threshold flicker.
+constexpr double kPaceWarningExitPercent = 80.0;
+constexpr double kPaceCriticalExitPercent = 95.0;
+constexpr double kPaceWarningImmediatePercent = 87.0;
+constexpr double kPaceCriticalImmediatePercent = 105.0;
+constexpr int kPaceConfirmCount = 3;
 // Burn rate is measured over this much recent active time, once known.
 constexpr qint64 kRecentRateWindowSecs = 2 * 3600;
+// Ignore recent-tick slopes shorter than this so integer rounding doesn't spike.
+constexpr qint64 kMinRecentSpanSecs = 30 * 60;
 constexpr qsizetype kMaxPaceTicks = 200;
 constexpr double kOverdueTickPoints = 2.0;
 
@@ -73,6 +81,7 @@ SubscriptionToolBackend::SubscriptionToolBackend(QObject *parent)
     // Check for period resets every 60 seconds
     m_resetCheckTimer->setInterval(60 * 1000);
     connect(m_resetCheckTimer, &QTimer::timeout, this, &SubscriptionToolBackend::checkAndResetPeriod);
+    connect(m_resetCheckTimer, &QTimer::timeout, this, &SubscriptionToolBackend::updatePaceStates);
     connect(m_resetCheckTimer, &QTimer::timeout, this, &SubscriptionToolBackend::paceUpdated);
     // Record before paceUpdated, so pace readers see the new sample.
     connect(this, &SubscriptionToolBackend::usageUpdated, this, &SubscriptionToolBackend::recordPaceSamples);
@@ -368,7 +377,7 @@ std::optional<SubscriptionToolBackend::PaceEstimate> SubscriptionToolBackend::re
     while (first > 0 && ticks[first - 1].time.secsTo(last.time) <= kRecentRateWindowSecs) --first;
     const qint64 span = ticks[first].time.secsTo(last.time);
     const double used = last.percent - ticks[first].percent;
-    if (span <= 0 || used <= 0.0) return std::nullopt;
+    if (span < kMinRecentSpanSecs || used <= 0.0) return std::nullopt;
     double rate = used / static_cast<double>(span);
     // Ticks come unevenly, so only once the next one is twice overdue is the
     // silence taken as a slowdown: under two points used since the last tick.
@@ -378,6 +387,25 @@ std::optional<SubscriptionToolBackend::PaceEstimate> SubscriptionToolBackend::re
         rate = std::min(rate, maxPoints / static_cast<double>(quiet));
     }
     return PaceEstimate{last.time, last.percent, rate};
+}
+
+SubscriptionToolBackend::PaceEstimate SubscriptionToolBackend::blendedEstimate(
+    double usedPercent, const QDateTime &windowStart, const QDateTime &windowEnd,
+    const QList<PaceSample> &ticks, const QDateTime &now)
+{
+    const PaceEstimate weekly = weeklyAverageEstimate(usedPercent, windowStart, windowEnd, now);
+    const auto recent = recentEstimate(ticks, now);
+    if (!recent.has_value()) return weekly;
+
+    const PaceSample &last = ticks.last();
+    qsizetype first = ticks.size() - 2;
+    while (first > 0 && ticks[first - 1].time.secsTo(last.time) <= kRecentRateWindowSecs) --first;
+    const qint64 span = ticks[first].time.secsTo(last.time);
+    const double weight = std::clamp(static_cast<double>(span) / static_cast<double>(kRecentRateWindowSecs), 0.0, 1.0);
+    if (weight >= 1.0) return *recent;
+
+    const double rate = weight * recent->ratePerActiveSec + (1.0 - weight) * weekly.ratePerActiveSec;
+    return PaceEstimate{now, usedPercent, rate};
 }
 
 double SubscriptionToolBackend::projectedPercentAt(const PaceEstimate &estimate, const QDateTime &windowEnd)
@@ -431,6 +459,8 @@ void SubscriptionToolBackend::recordPaceSamples()
         if (history.seen && qFuzzyCompare(1.0 + percent, 1.0 + history.lastPercent)) return;
         if (history.seen && percent < history.lastPercent) {
             history.ticks.clear(); // a new window started
+            history.hasStabilizedLevel = false;
+            history.pendingCount = 0;
         } else if (history.seen) {
             // Only observed changes are ticks: the first reading may be mid-step.
             history.ticks.append({now, percent});
@@ -447,6 +477,104 @@ void SubscriptionToolBackend::recordPaceSamples()
         record(QStringLiteral("scoped:") + limit.value(QStringLiteral("name")).toString(),
                limit.value(QStringLiteral("percent")).toDouble());
     }
+    updatePaceStates();
+}
+
+void SubscriptionToolBackend::updatePaceStates()
+{
+    const auto evaluate = [this](const QString &key, double usedPercent, const QDateTime &windowStart,
+                                 const QDateTime &windowEnd) {
+        PaceHistory &history = m_paceHistory[key];
+        const double projected = projectedPercentAt(paceEstimate(key, usedPercent, windowStart, windowEnd), windowEnd);
+
+        if (usedPercent >= kPaceCriticalPercent) {
+            history.hasStabilizedLevel = true;
+            history.stabilizedLevel = PaceCritical;
+            history.pendingLevel = PaceCritical;
+            history.pendingCount = 0;
+            return;
+        }
+
+        if (!history.hasStabilizedLevel) {
+            history.hasStabilizedLevel = true;
+            history.stabilizedLevel = paceLevelFor(projected);
+            history.pendingLevel = history.stabilizedLevel;
+            history.pendingCount = 0;
+            return;
+        }
+
+        const PaceLevel cur = history.stabilizedLevel;
+        PaceLevel desired = cur;
+        if (cur == PaceOk) {
+            desired = (projected >= kPaceCriticalPercent)      ? PaceCritical
+                      : (projected >= kPaceWarningPercent)     ? PaceWarning
+                                                               : PaceOk;
+        } else if (cur == PaceWarning) {
+            desired = (projected >= kPaceCriticalPercent)      ? PaceCritical
+                      : (projected < kPaceWarningExitPercent)  ? PaceOk
+                                                               : PaceWarning;
+        } else { // PaceCritical
+            desired = (projected < kPaceWarningExitPercent)       ? PaceOk
+                      : (projected < kPaceCriticalExitPercent) ? PaceWarning
+                                                               : PaceCritical;
+        }
+
+        if (desired == cur) {
+            history.pendingLevel = cur;
+            history.pendingCount = 0;
+            return;
+        }
+
+        const bool immediate = (desired == PaceCritical && projected >= kPaceCriticalImmediatePercent)
+                               || (desired == PaceWarning && cur == PaceOk && projected >= kPaceWarningImmediatePercent)
+                               || (desired == PaceOk && projected < kPaceWarningExitPercent - 5.0)
+                               || (desired == PaceWarning && cur == PaceCritical
+                                   && projected < kPaceCriticalExitPercent - 5.0);
+        if (immediate) {
+            history.stabilizedLevel = desired;
+            history.pendingLevel = desired;
+            history.pendingCount = 0;
+            return;
+        }
+
+        if (history.pendingLevel == desired) {
+            ++history.pendingCount;
+        } else {
+            history.pendingLevel = desired;
+            history.pendingCount = 1;
+        }
+        if (history.pendingCount >= kPaceConfirmCount) {
+            history.stabilizedLevel = desired;
+            history.pendingCount = 0;
+        }
+    };
+
+    if (primaryPeriodType() == Weekly && m_usageLimit > 0) {
+        evaluate(QStringLiteral("primary"), percentUsed(), m_periodStart, periodEnd());
+    }
+    if (hasSecondaryLimit() && secondaryPeriodType() == Weekly && m_secondaryUsageLimit > 0) {
+        evaluate(QStringLiteral("secondary"), secondaryPercentUsed(), m_secondaryPeriodStart, secondaryPeriodEnd());
+    }
+    for (const QVariant &entry : std::as_const(m_scopedLimits)) {
+        const QVariantMap limit = entry.toMap();
+        if (!limit.value(QStringLiteral("paced"), true).toBool()) continue;
+        const QDateTime resetsAt = QDateTime::fromString(limit.value(QStringLiteral("resetsAt")).toString(), Qt::ISODate);
+        if (!resetsAt.isValid()) continue;
+        evaluate(QStringLiteral("scoped:") + limit.value(QStringLiteral("name")).toString(),
+                 limit.value(QStringLiteral("percent")).toDouble(), resetsAt.addDays(-7), resetsAt);
+    }
+}
+
+SubscriptionToolBackend::PaceLevel SubscriptionToolBackend::stabilizedPaceLevel(const QString &key,
+                                                                                double usedPercent,
+                                                                                double projected) const
+{
+    if (usedPercent >= kPaceCriticalPercent) return PaceCritical;
+    const auto it = m_paceHistory.constFind(key);
+    if (it != m_paceHistory.constEnd() && it->hasStabilizedLevel) {
+        return it->stabilizedLevel;
+    }
+    return paceLevelFor(projected);
 }
 
 SubscriptionToolBackend::PaceEstimate SubscriptionToolBackend::paceEstimate(
@@ -455,7 +583,7 @@ SubscriptionToolBackend::PaceEstimate SubscriptionToolBackend::paceEstimate(
     const QDateTime now = QDateTime::currentDateTimeUtc();
     const auto it = m_paceHistory.constFind(key);
     if (it != m_paceHistory.constEnd() && qFuzzyCompare(1.0 + it->lastPercent, 1.0 + usedPercent)) {
-        if (const auto recent = recentEstimate(it->ticks, now)) return *recent;
+        return blendedEstimate(usedPercent, windowStart, windowEnd, it->ticks, now);
     }
     return weeklyAverageEstimate(usedPercent, windowStart, windowEnd, now);
 }
@@ -470,7 +598,7 @@ double SubscriptionToolBackend::projectedPercent() const
 int SubscriptionToolBackend::paceLevel() const
 {
     if (primaryPeriodType() != Weekly) return PaceNone;
-    return paceLevelFor(projectedPercent());
+    return stabilizedPaceLevel(QStringLiteral("primary"), percentUsed(), projectedPercent());
 }
 
 double SubscriptionToolBackend::secondaryProjectedPercent() const
@@ -485,12 +613,13 @@ double SubscriptionToolBackend::secondaryProjectedPercent() const
 int SubscriptionToolBackend::secondaryPaceLevel() const
 {
     if (!hasSecondaryLimit() || secondaryPeriodType() != Weekly) return PaceNone;
-    return paceLevelFor(secondaryProjectedPercent());
+    return stabilizedPaceLevel(QStringLiteral("secondary"), secondaryPercentUsed(), secondaryProjectedPercent());
 }
 
 int SubscriptionToolBackend::secondsUntilExhausted() const
 {
     if (primaryPeriodType() != Weekly || m_usageLimit <= 0) return -1;
+    if (paceLevel() != PaceCritical) return -1;
     return static_cast<int>(secondsUntilExhausted(
         paceEstimate(QStringLiteral("primary"), percentUsed(), m_periodStart, periodEnd()), periodEnd(),
         QDateTime::currentDateTimeUtc()));
@@ -499,6 +628,7 @@ int SubscriptionToolBackend::secondsUntilExhausted() const
 int SubscriptionToolBackend::secondarySecondsUntilExhausted() const
 {
     if (!hasSecondaryLimit() || m_secondaryUsageLimit <= 0 || secondaryPeriodType() != Weekly) return -1;
+    if (secondaryPaceLevel() != PaceCritical) return -1;
     return static_cast<int>(secondsUntilExhausted(
         paceEstimate(QStringLiteral("secondary"), secondaryPercentUsed(), m_secondaryPeriodStart,
                      secondaryPeriodEnd()),
@@ -661,16 +791,17 @@ QVariantList SubscriptionToolBackend::scopedLimits() const
         }
         double projected = percent;
         qint64 exhausted = -1;
+        const QString scopeKey = QStringLiteral("scoped:") + limit.value(QStringLiteral("name")).toString();
         if (resetsAt.isValid()) {
-            const PaceEstimate estimate = paceEstimate(
-                QStringLiteral("scoped:") + limit.value(QStringLiteral("name")).toString(), percent,
-                resetsAt.addDays(-7), resetsAt);
+            const PaceEstimate estimate = paceEstimate(scopeKey, percent, resetsAt.addDays(-7), resetsAt);
             projected = projectedPercentAt(estimate, resetsAt);
-            exhausted = secondsUntilExhausted(estimate, resetsAt, now);
+            if (stabilizedPaceLevel(scopeKey, percent, projected) == PaceCritical) {
+                exhausted = secondsUntilExhausted(estimate, resetsAt, now);
+            }
         }
         limit.insert(QStringLiteral("projectedPercent"), projected);
         limit.insert(QStringLiteral("timeUntilExhausted"), timeUntilExhaustedText(exhausted));
-        limit.insert(QStringLiteral("paceLevel"), static_cast<int>(paceLevelFor(projected)));
+        limit.insert(QStringLiteral("paceLevel"), static_cast<int>(stabilizedPaceLevel(scopeKey, percent, projected)));
         withPace.append(limit);
     }
     return withPace;

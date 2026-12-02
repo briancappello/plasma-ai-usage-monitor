@@ -208,8 +208,12 @@ public:
     static PaceEstimate weeklyAverageEstimate(double usedPercent, const QDateTime &windowStart,
                                               const QDateTime &windowEnd, const QDateTime &now);
     // Burn rate over the recent ticks, anchored at the last tick; nullopt until
-    // two ticks are known.
+    // two ticks spanning at least the minimum observation window are known.
     static std::optional<PaceEstimate> recentEstimate(const QList<PaceSample> &ticks, const QDateTime &now);
+    // Blends recent burn rate with the weekly baseline based on recent span.
+    static PaceEstimate blendedEstimate(double usedPercent, const QDateTime &windowStart,
+                                        const QDateTime &windowEnd, const QList<PaceSample> &ticks,
+                                        const QDateTime &now);
     static double projectedPercentAt(const PaceEstimate &estimate, const QDateTime &windowEnd);
     // Wall-clock seconds from now until the estimate reaches 100%: 0 if already
     // there, -1 if not before windowEnd.
@@ -329,14 +333,20 @@ protected:
 private:
     void checkLimitWarnings();
     void recordPaceSamples();
+    void updatePaceStates();
     PaceEstimate paceEstimate(const QString &key, double usedPercent, const QDateTime &windowStart,
                               const QDateTime &windowEnd) const;
+    PaceLevel stabilizedPaceLevel(const QString &key, double usedPercent, double projected) const;
 
-    // Usage ticks per paced window ("primary", "secondary", "scoped:<name>").
+    // Usage ticks and stabilized pace state per paced window ("primary", "secondary", "scoped:<name>").
     struct PaceHistory {
         bool seen = false;
         double lastPercent = 0.0;
         QList<PaceSample> ticks;
+        bool hasStabilizedLevel = false;
+        PaceLevel stabilizedLevel = PaceOk;
+        PaceLevel pendingLevel = PaceOk;
+        int pendingCount = 0;
     };
     QHash<QString, PaceHistory> m_paceHistory;
 

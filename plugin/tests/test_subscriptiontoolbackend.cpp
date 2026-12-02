@@ -75,8 +75,10 @@ private Q_SLOTS:
     void testProjectedPercentAtReset();
     void testSecondsUntilExhausted();
     void testRecentEstimate();
+    void testBlendedEstimate();
     void testPaceLevelFor();
     void testSecondaryPaceProperties();
+    void testPaceHysteresis();
 };
 
 namespace {
@@ -211,10 +213,32 @@ void SubscriptionToolBackendTest::testRecentEstimate()
     const QList<Sample> slow{{mountain(2026, 1, 13, 10), 40}, {noon, 52}};
     QCOMPARE(SubscriptionToolBackend::recentEstimate(slow, noon)->ratePerActiveSec, 12.0 / (26 * kHour));
 
-    // Not enough ticks, or no rise between them: no recent estimate.
+    // Not enough ticks, span too short (< 30m), or no rise between them: no recent estimate.
     QVERIFY(!SubscriptionToolBackend::recentEstimate({}, noon).has_value());
     QVERIFY(!SubscriptionToolBackend::recentEstimate({{noon, 52}}, noon).has_value());
     QVERIFY(!SubscriptionToolBackend::recentEstimate({{noon.addSecs(-60), 52}, {noon, 52}}, noon).has_value());
+    QVERIFY(!SubscriptionToolBackend::recentEstimate({{noon.addSecs(-120), 50}, {noon, 51}}, noon).has_value());
+}
+
+void SubscriptionToolBackendTest::testBlendedEstimate()
+{
+    using Sample = SubscriptionToolBackend::PaceSample;
+    const QDateTime start = mountain(2026, 1, 12, 6);
+    const QDateTime end = start.addDays(7);
+    const QDateTime wedNoon = mountain(2026, 1, 14, 12);
+
+    // A short 10-minute burst falls back to the weekly average instead of spiking.
+    const QList<Sample> shortBurst{{wedNoon.addSecs(-10 * 60), 30}, {wedNoon, 31}};
+    const auto weekly = SubscriptionToolBackend::weeklyAverageEstimate(31, start, end, wedNoon);
+    const auto burstBlended = SubscriptionToolBackend::blendedEstimate(31, start, end, shortBurst, wedNoon);
+    QCOMPARE(burstBlended.ratePerActiveSec, weekly.ratePerActiveSec);
+
+    // At 1 hour (half of the 2-hour recent window), the rate is a 50/50 blend.
+    const QList<Sample> oneHour{{wedNoon.addSecs(-kHour), 28}, {wedNoon, 31}};
+    const auto recent = SubscriptionToolBackend::recentEstimate(oneHour, wedNoon);
+    QVERIFY(recent.has_value());
+    const auto halfBlended = SubscriptionToolBackend::blendedEstimate(31, start, end, oneHour, wedNoon);
+    QVERIFY(qFuzzyCompare(halfBlended.ratePerActiveSec, 0.5 * recent->ratePerActiveSec + 0.5 * weekly.ratePerActiveSec));
 }
 
 void SubscriptionToolBackendTest::testPaceLevelFor()
@@ -262,6 +286,63 @@ void SubscriptionToolBackendTest::testSecondaryPaceProperties()
     QSignalSpy paceSpy(&t, &SubscriptionToolBackend::paceUpdated);
     Q_EMIT t.usageUpdated();
     QCOMPARE(paceSpy.count(), 1);
+}
+
+void SubscriptionToolBackendTest::testPaceHysteresis()
+{
+    TestToolBackend t;
+    t.setHasSecondary(true);
+    t.setSecondaryUsageLimit(10000);
+
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const QDateTime start = now.addDays(-5);
+    const QDateTime end = start.addDays(7);
+    t.setSecondaryPeriodStart(start);
+
+    const qint64 elapsed = SubscriptionToolBackend::activeSecondsBetween(start, now);
+    const qint64 total = SubscriptionToolBackend::activeSecondsBetween(start, end);
+    const auto countForProjected = [elapsed, total](double targetProjected) {
+        return static_cast<int>(std::round((targetProjected * static_cast<double>(elapsed) / static_cast<double>(total)) * 100.0));
+    };
+
+    // Start in PaceWarning (~98% projected).
+    t.setSecondaryUsageCount(countForProjected(98.0));
+    Q_EMIT t.usageUpdated();
+    QCOMPARE(t.secondaryPaceLevel(), static_cast<int>(SubscriptionToolBackend::PaceWarning));
+    QCOMPARE(t.secondarySecondsUntilExhausted(), -1);
+
+    // A borderline excursion to ~102% does not immediately flip to PaceCritical.
+    t.setSecondaryUsageCount(countForProjected(102.0));
+    Q_EMIT t.usageUpdated();
+    QCOMPARE(t.secondaryPaceLevel(), static_cast<int>(SubscriptionToolBackend::PaceWarning));
+    QCOMPARE(t.secondarySecondsUntilExhausted(), -1);
+
+    // Sustained ~102% over 3 evaluations promotes to PaceCritical and shows exhaustion.
+    t.setSecondaryUsageCount(countForProjected(102.1));
+    Q_EMIT t.usageUpdated();
+    QCOMPARE(t.secondaryPaceLevel(), static_cast<int>(SubscriptionToolBackend::PaceWarning));
+    t.setSecondaryUsageCount(countForProjected(102.2));
+    Q_EMIT t.usageUpdated();
+    QCOMPARE(t.secondaryPaceLevel(), static_cast<int>(SubscriptionToolBackend::PaceCritical));
+    QVERIFY(t.secondarySecondsUntilExhausted() > 0);
+
+    // A slight dip to ~97% as time passes (same window, non-decreasing usage) stays PaceCritical
+    // because it is inside the 95%–100% deadband.
+    QDateTime shifted = start;
+    while (t.secondaryProjectedPercent() >= 98.5) {
+        shifted = shifted.addSecs(-kHour);
+        t.setSecondaryPeriodStart(shifted);
+    }
+    Q_EMIT t.usageUpdated();
+    QVERIFY(t.secondaryProjectedPercent() >= 95.0 && t.secondaryProjectedPercent() < 100.0);
+    QCOMPARE(t.secondaryPaceLevel(), static_cast<int>(SubscriptionToolBackend::PaceCritical));
+
+    // Dropping clearly below the exit threshold (< 90%) demotes back to PaceWarning.
+    t.setSecondaryPeriodStart(start.addDays(-1));
+    Q_EMIT t.usageUpdated();
+    QVERIFY(t.secondaryProjectedPercent() >= 80.0 && t.secondaryProjectedPercent() < 90.0);
+    QCOMPARE(t.secondaryPaceLevel(), static_cast<int>(SubscriptionToolBackend::PaceWarning));
+    QCOMPARE(t.secondarySecondsUntilExhausted(), -1);
 }
 
 void SubscriptionToolBackendTest::testUsesResilientNetworkManager()
